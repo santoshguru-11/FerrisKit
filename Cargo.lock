@@ -1270,7 +1270,7 @@ dependencies = [
 
 [[package]]
 name = "ferriskit-cli"
-version = "0.1.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -1280,7 +1280,7 @@ dependencies = [
 
 [[package]]
 name = "ferriskit-core"
-version = "0.1.0"
+version = "0.4.0"
 dependencies = [
  "aes-gcm",
  "base64 0.22.1",
@@ -1314,7 +1314,7 @@ dependencies = [
 
 [[package]]
 name = "ferriskit-desktop"
-version = "0.1.0"
+version = "0.4.0"
 dependencies = [
  "ferriskit-core",
  "hex",
@@ -1328,7 +1328,7 @@ dependencies = [
 
 [[package]]
 name = "ferriskit-web"
-version = "0.1.0"
+version = "0.4.0"
 dependencies = [
  "console_error_panic_hook",
  "ferriskit-core",

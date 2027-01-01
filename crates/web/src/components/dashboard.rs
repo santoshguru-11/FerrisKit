@@ -1,7 +1,10 @@
 use crate::components::sidebar::category_badge_classes;
+use crate::runtime::read_web_file;
 use crate::state::AppState;
 use ferriskit_core::{ToolCategory, ToolMetadata, ToolRegistry};
 use leptos::prelude::*;
+use wasm_bindgen::JsCast;
+use web_sys::HtmlInputElement;
 
 #[component]
 pub fn DashboardView(state: AppState) -> impl IntoView {
@@ -14,9 +17,36 @@ pub fn DashboardView(state: AppState) -> impl IntoView {
     let all_for_favs = all_tools.clone();
     let all_for_recent = all_tools.clone();
 
+    let on_universal_pick = move |ev: web_sys::Event| {
+        if let Some(target) = ev.target().and_then(|t| t.dyn_into::<HtmlInputElement>().ok()) {
+            if let Some(list) = target.files() {
+                let len = list.length();
+                if len > 0 {
+                    let mut picked = Vec::new();
+                    for i in 0..len {
+                        if let Some(f) = list.get(i) {
+                            picked.push(f);
+                        }
+                    }
+                    wasm_bindgen_futures::spawn_local(async move {
+                        let mut loaded = Vec::new();
+                        for f in picked {
+                            if let Ok(p) = read_web_file(f).await {
+                                loaded.push(p);
+                            }
+                        }
+                        if !loaded.is_empty() {
+                            state.route_dropped_files(loaded);
+                        }
+                    });
+                }
+            }
+        }
+    };
+
     view! {
         <div class="space-y-6">
-            // Hero + Local-First Callout
+            // Hero + Local-First Universal Dropzone
             <section class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
                 <div class="lg:col-span-7 rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#1E1D1A] p-5 sm:p-6 flex flex-col justify-between gap-4">
                     <div class="space-y-3">
@@ -26,7 +56,7 @@ pub fn DashboardView(state: AppState) -> impl IntoView {
                                 "100% Local Pure-Rust Core"
                             </span>
                             <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-orange-500/15 text-orange-700 dark:text-orange-400 border border-orange-500/25">
-                                "WASM + Tauri v2 + fk CLI"
+                                "WASM PWA + Tauri v2 + fk CLI"
                             </span>
                         </div>
                         <h1 class="text-2xl sm:text-3xl font-bold tracking-tight leading-tight">
@@ -37,7 +67,7 @@ pub fn DashboardView(state: AppState) -> impl IntoView {
                         <p class="text-xs sm:text-sm text-stone-600 dark:text-stone-400 leading-relaxed max-w-xl">
                             "One pure-Rust "
                             <code class="font-mono px-1.5 py-0.5 rounded bg-stone-100 dark:bg-stone-800 border border-stone-200 dark:border-stone-700">"ferriskit-core"</code>
-                            " library powering instant browser WASM, multi-threaded Tauri v2 desktop file ops, and pipe-ready "
+                            " library powering offline browser WASM, multi-threaded Tauri v2 desktop file ops, and pipe-ready "
                             <code class="font-mono px-1.5 py-0.5 rounded bg-stone-100 dark:bg-stone-800 border border-stone-200 dark:border-stone-700">"fk"</code>
                             " CLI subcommands."
                         </p>
@@ -60,7 +90,7 @@ pub fn DashboardView(state: AppState) -> impl IntoView {
                             class="px-3.5 py-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-[#F7F6F2] dark:bg-[#141311] text-xs font-medium hover:border-orange-500 transition-colors"
                             on:click=move |_| state.open_tool("hash")
                         >
-                            "SHA-256 Hash"
+                            "Multi-Hash"
                         </button>
                         <button
                             class="px-3.5 py-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-[#F7F6F2] dark:bg-[#141311] text-xs font-medium hover:border-orange-500 transition-colors"
@@ -71,30 +101,25 @@ pub fn DashboardView(state: AppState) -> impl IntoView {
                     </div>
                 </div>
 
-                // Quick Offline Privacy Card
-                <div class="lg:col-span-5 rounded-2xl border-2 border-dashed border-stone-300 dark:border-stone-700 bg-white/70 dark:bg-[#1E1D1A]/70 p-5 sm:p-6 flex flex-col items-center justify-center text-center gap-3">
+                // Interactive Universal Dropzone Card
+                <div id="universal-dropzone" class="lg:col-span-5 rounded-2xl border-2 border-dashed border-stone-300 dark:border-stone-700 hover:border-orange-500 bg-white/70 dark:bg-[#1E1D1A]/70 p-5 sm:p-6 flex flex-col items-center justify-center text-center gap-3 transition-colors">
                     <div class="w-11 h-11 rounded-xl bg-orange-500/15 text-orange-600 dark:text-orange-400 flex items-center justify-center font-mono font-bold text-base">
-                        "fk"
+                        "↓"
                     </div>
                     <div class="space-y-1">
-                        <div class="font-semibold text-sm">"Local-First Utility Workspace"</div>
+                        <div class="font-semibold text-sm">"Universal Dropzone · Auto-Route"</div>
                         <div class="text-xs text-stone-500 dark:text-stone-400 max-w-xs">
-                            "Convert JSON/YAML/TOML, diff code, hash files, resize images, and merge PDFs without uploading a single byte."
+                            "Drop any PDF, PNG/JPG/WebP, ZIP, Gzip, WAV, PEM, JSON, CSV, or Markdown — we'll open the matching tool."
                         </div>
                     </div>
-                    <div class="flex flex-wrap justify-center gap-2 pt-1">
-                        <button
-                            class="px-3 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-[#252420] text-xs font-medium hover:border-orange-500"
-                            on:click=move |_| state.open_tool("image-convert")
-                        >
-                            "Convert Images"
-                        </button>
-                        <button
-                            class="px-3 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-[#252420] text-xs font-medium hover:border-orange-500"
-                            on:click=move |_| state.open_tool("pdf-split")
-                        >
-                            "Split PDF"
-                        </button>
+                    <div class="flex flex-wrap items-center justify-center gap-2 pt-1 text-xs">
+                        <label class="cursor-pointer px-3.5 py-1.5 rounded-lg bg-[#1A1917] text-[#F7F6F2] dark:bg-[#F5F3EE] dark:text-[#141311] font-semibold hover:opacity-90">
+                            <span>"Choose file(s)"</span>
+                            <input type="file" multiple class="hidden" on:change=on_universal_pick />
+                        </label>
+                        <span class="text-stone-500 dark:text-stone-400">
+                            "or paste " <kbd class="px-1.5 py-0.5 rounded border border-stone-300 dark:border-stone-700 bg-white dark:bg-[#141311] font-mono">"Ctrl V"</kbd>
+                        </span>
                     </div>
                     <div class="text-xs text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5 pt-1">
                         <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>

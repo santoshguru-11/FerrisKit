@@ -1,20 +1,116 @@
 use crate::components::command_palette::CommandPalette;
 use crate::components::dashboard::{DashboardView, ToolCollectionView};
+use crate::components::settings::SettingsView;
 use crate::components::sidebar::{category_badge_classes, Sidebar};
 use crate::components::tool_view::ToolWorkspace;
+use crate::runtime::read_web_file;
 use crate::state::{AppRoute, AppState};
 use ferriskit_core::ToolRegistry;
 use leptos::prelude::*;
+use wasm_bindgen::closure::Closure;
+use wasm_bindgen::JsCast;
+use web_sys::{ClipboardEvent, DragEvent};
 
 #[component]
 pub fn App() -> impl IntoView {
     let state = AppState::new();
     let all_tools = ToolRegistry::new().metadata_list();
-
     let header_tools = all_tools.clone();
 
+    // Global Ctrl+V / Cmd+V paste-to-route on the Dashboard when not typing in an input/textarea.
+    Effect::new(move |_| {
+        let Some(win) = web_sys::window() else { return; };
+        let cb = Closure::<dyn FnMut(ClipboardEvent)>::new(move |ev: ClipboardEvent| {
+            if state.route.get_untracked() != AppRoute::Home || state.palette_open.get_untracked() {
+                return;
+            }
+            if let Some(active) = web_sys::window()
+                .and_then(|w| w.document())
+                .and_then(|d| d.active_element())
+            {
+                let tag = active.tag_name().to_ascii_uppercase();
+                if matches!(tag.as_str(), "INPUT" | "TEXTAREA" | "SELECT") {
+                    return;
+                }
+            }
+            if let Some(dt) = ev.clipboard_data() {
+                if let Some(files) = dt.files() {
+                    if files.length() > 0 {
+                        ev.prevent_default();
+                        let mut picked = Vec::new();
+                        for i in 0..files.length() {
+                            if let Some(f) = files.get(i) {
+                                picked.push(f);
+                            }
+                        }
+                        wasm_bindgen_futures::spawn_local(async move {
+                            let mut loaded = Vec::new();
+                            for f in picked {
+                                if let Ok(p) = read_web_file(f).await {
+                                    loaded.push(p);
+                                }
+                            }
+                            if !loaded.is_empty() {
+                                state.route_dropped_files(loaded);
+                            }
+                        });
+                        return;
+                    }
+                }
+                if let Ok(txt) = dt.get_data("text/plain") {
+                    if !txt.trim().is_empty() {
+                        ev.prevent_default();
+                        state.route_pasted_text(txt);
+                    }
+                }
+            }
+        });
+        let _ = win.add_event_listener_with_callback("paste", cb.as_ref().unchecked_ref());
+        cb.forget();
+    });
+
+    let on_dragover = move |ev: DragEvent| {
+        ev.prevent_default();
+        if !state.drag_active.get_untracked() {
+            state.drag_active.set(true);
+        }
+    };
+
+    let on_drop = move |ev: DragEvent| {
+        ev.prevent_default();
+        state.drag_active.set(false);
+        if let Some(dt) = ev.data_transfer() {
+            if let Some(list) = dt.files() {
+                let len = list.length();
+                if len > 0 {
+                    let mut picked = Vec::new();
+                    for i in 0..len {
+                        if let Some(f) = list.get(i) {
+                            picked.push(f);
+                        }
+                    }
+                    wasm_bindgen_futures::spawn_local(async move {
+                        let mut loaded = Vec::new();
+                        for f in picked {
+                            if let Ok(p) = read_web_file(f).await {
+                                loaded.push(p);
+                            }
+                        }
+                        if !loaded.is_empty() {
+                            state.route_dropped_files(loaded);
+                        }
+                    });
+                }
+            }
+        }
+    };
+
     view! {
-        <div class="flex min-h-screen w-full bg-[#F7F6F2] text-[#1A1917] dark:bg-[#141311] dark:text-[#F5F3EE]">
+        <div
+            class="flex min-h-screen w-full bg-[#F7F6F2] text-[#1A1917] dark:bg-[#141311] dark:text-[#F5F3EE]"
+            on:dragover=on_dragover
+            on:drop=on_drop
+        >
             <Sidebar state=state />
 
             <div class="flex-1 flex flex-col min-w-0 min-h-screen">
@@ -43,12 +139,9 @@ pub fn App() -> impl IntoView {
                                     </button>
                                 </div>
                             }.into_any(),
-                            AppRoute::Favorites => view! {
-                                <span class="font-semibold text-sm">"Favorites"</span>
-                            }.into_any(),
-                            AppRoute::Recent => view! {
-                                <span class="font-semibold text-sm">"Recent Tools"</span>
-                            }.into_any(),
+                            AppRoute::Favorites => view! { <span class="font-semibold text-sm">"Favorites"</span> }.into_any(),
+                            AppRoute::Recent => view! { <span class="font-semibold text-sm">"Recent Tools"</span> }.into_any(),
+                            AppRoute::Settings => view! { <span class="font-semibold text-sm">"Settings"</span> }.into_any(),
                             AppRoute::Tool(id) => {
                                 if let Some(meta) = header_tools.iter().find(|t| t.id == id).cloned() {
                                     let badge = category_badge_classes(meta.category);
@@ -57,7 +150,7 @@ pub fn App() -> impl IntoView {
                                     let cli_cmd = meta.aliases.first().map(|a| a.id).unwrap_or(meta.id);
                                     view! {
                                         <div class="flex items-center gap-2.5 min-w-0">
-                                            <span class=format!("w-7 h-7 rounded-md flex items-center justify-center font-bold font-mono text-xs shrink-0 {badge}")>
+                                            <span class=format!("w-7 h-7 rounded-md flex items-center justify-center font-bold font-mono text-[11px] shrink-0 {badge}")>
                                                 {meta.category.icon()}
                                             </span>
                                             <div class="min-w-0">
@@ -108,6 +201,14 @@ pub fn App() -> impl IntoView {
                         >
                             {move || if state.dark_mode.get() { "☀ Light" } else { "☾ Dark" }}
                         </button>
+                        <button
+                            id="header-settings-btn"
+                            title="Settings & local data"
+                            class="px-2.5 py-1 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-[#1E1D1A] text-xs font-medium hover:border-orange-500 transition-colors"
+                            on:click=move |_| state.open_settings()
+                        >
+                            "⚙"
+                        </button>
                     </div>
                 </header>
 
@@ -129,6 +230,7 @@ pub fn App() -> impl IntoView {
                                 state=state
                             />
                         }.into_any(),
+                        AppRoute::Settings => view! { <SettingsView state=state /> }.into_any(),
                         AppRoute::Tool(id) => view! { <ToolWorkspace tool_id=id state=state /> }.into_any(),
                     }}
                 </main>
@@ -149,13 +251,29 @@ pub fn App() -> impl IntoView {
                         {if state.is_tauri {
                             "Runs natively via Tauri v2 · nothing uploaded"
                         } else {
-                            "Runs locally in Rust WASM · nothing uploaded"
+                            "Runs locally in Rust WASM · offline PWA ready"
                         }}
                     </div>
                 </footer>
             </div>
 
             <CommandPalette state=state />
+
+            // Global Drag-and-Drop Overlay
+            <Show when=move || state.drag_active.get()>
+                <div
+                    class="fixed inset-0 z-50 bg-orange-600/20 backdrop-blur-sm flex items-center justify-center p-6"
+                    on:dragleave=move |_| state.drag_active.set(false)
+                    on:click=move |_| state.drag_active.set(false)
+                >
+                    <div class="pointer-events-none rounded-2xl border-2 border-dashed border-orange-500 bg-white dark:bg-[#1E1D1A] px-10 py-8 text-center shadow-2xl space-y-2">
+                        <div class="text-lg font-bold text-orange-600 dark:text-orange-400">"Drop file(s) anywhere"</div>
+                        <div class="text-xs text-stone-600 dark:text-stone-400">
+                            "FerrisKit auto-detects PNG, JPEG, WebP, PDF, ZIP, Gzip, WAV, PEM, JSON, YAML, TOML, CSV & more — 100% locally."
+                        </div>
+                    </div>
+                </div>
+            </Show>
 
             // Toast Overlay
             <Show when=move || state.toast.get().is_some()>

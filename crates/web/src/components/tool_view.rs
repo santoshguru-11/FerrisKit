@@ -3,7 +3,7 @@ use crate::runtime::{
     copy_to_clipboard, download_file, execute_tool_smart, execute_tool_wasm, read_web_file,
 };
 use crate::state::AppState;
-use ferriskit_core::{FilePayload, ToolInput, ToolOutput};
+use ferriskit_core::{ToolInput, ToolOutput};
 use leptos::prelude::*;
 use serde::Deserialize;
 use wasm_bindgen::JsCast;
@@ -29,8 +29,8 @@ pub fn ToolWorkspace(tool_id: String, state: AppState) -> impl IntoView {
 
 #[component]
 fn DataConvertWorkspace(state: AppState) -> impl IntoView {
-    let sample = "{\n  \"name\": \"ferriskit\",\n  \"binary\": \"fk\",\n  \"targets\": [\"wasm32\", \"tauri-v2\", \"cli\"],\n  \"offline\": true,\n  \"metrics\": {\n    \"zero_backend\": true,\n    \"tools\": 11\n  }\n}";
-    let input = RwSignal::new(sample.to_string());
+    let sample = "{\n  \"name\": \"ferriskit\",\n  \"binary\": \"fk\",\n  \"targets\": [\"wasm32\", \"tauri-v2\", \"cli\"],\n  \"offline\": true,\n  \"metrics\": {\n    \"zero_backend\": true,\n    \"tools\": 74\n  }\n}";
+    let input = RwSignal::new(state.take_pending_text().unwrap_or_else(|| sample.to_string()));
     let from_fmt = RwSignal::new("auto".to_string());
     let to_fmt = RwSignal::new("yaml".to_string());
     let indent = RwSignal::new("2".to_string());
@@ -268,7 +268,11 @@ fn DataConvertWorkspace(state: AppState) -> impl IntoView {
 
 #[component]
 fn Base64Workspace(state: AppState) -> impl IntoView {
-    let input = RwSignal::new("FerrisKit runs 100% locally in Rust!".to_string());
+    let input = RwSignal::new(
+        state
+            .take_pending_text()
+            .unwrap_or_else(|| "FerrisKit runs 100% locally in Rust!".to_string()),
+    );
     let mode = RwSignal::new("encode".to_string());
     let url_safe = RwSignal::new(false);
     let no_pad = RwSignal::new(false);
@@ -368,7 +372,11 @@ fn Base64Workspace(state: AppState) -> impl IntoView {
 
 #[component]
 fn UrlEncodeWorkspace(state: AppState) -> impl IntoView {
-    let input = RwSignal::new("https://ferriskit.local/search?q=rust wasm & cli=fk".to_string());
+    let input = RwSignal::new(
+        state
+            .take_pending_text()
+            .unwrap_or_else(|| "https://ferriskit.local/search?q=rust wasm & cli=fk".to_string()),
+    );
     let mode = RwSignal::new("encode".to_string());
 
     let result = Memo::new(move |_| {
@@ -440,7 +448,7 @@ fn UrlEncodeWorkspace(state: AppState) -> impl IntoView {
 #[component]
 fn MarkdownWorkspace(state: AppState) -> impl IntoView {
     let sample = "# FerrisKit (`fk`)\n\nA **local-first**, offline-capable developer suite built in pure Rust.\n\n## Features\n- [x] Shared `ferriskit-core` across WASM, Tauri v2, and CLI\n- [x] Live GitHub-flavored Markdown via `pulldown-cmark`\n- [x] Zero uploads or backend servers\n\n| Target | Engine |\n| :--- | :--- |\n| Web | Leptos CSR + WASM |\n| Desktop | Tauri v2 Native |\n| CLI | Clap v4 (`fk`) |\n\n> Press `Cmd+K` or `Ctrl+K` anywhere to jump between tools.";
-    let input = RwSignal::new(sample.to_string());
+    let input = RwSignal::new(state.take_pending_text().unwrap_or_else(|| sample.to_string()));
 
     let result = Memo::new(move |_| {
         execute_tool_wasm("markdown-preview", ToolInput::from_text(input.get()))
@@ -625,8 +633,12 @@ fn TextDiffWorkspace(state: AppState) -> impl IntoView {
 
 #[component]
 fn HashWorkspace(state: AppState) -> impl IntoView {
-    let input = RwSignal::new("hello ferriskit".to_string());
-    let file_payload = RwSignal::new(Option::<FilePayload>::None);
+    let input = RwSignal::new(
+        state
+            .take_pending_text()
+            .unwrap_or_else(|| "hello ferriskit".to_string()),
+    );
+    let file_payload = RwSignal::new(state.take_pending_files().into_iter().next());
     let encoding = RwSignal::new("hex".to_string());
     let uppercase = RwSignal::new(false);
     let verify = RwSignal::new(String::new());
@@ -894,7 +906,7 @@ fn UuidWorkspace(state: AppState) -> impl IntoView {
 #[component]
 fn JwtWorkspace(state: AppState) -> impl IntoView {
     let sample = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmZXJyaXNfNDIiLCJuYW1lIjoiRmVycmlzS2l0IERldiIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTczNTY4OTYwMCwiZXhwIjoxODkzNDU2MDAwfQ.offline_signature_placeholder";
-    let input = RwSignal::new(sample.to_string());
+    let input = RwSignal::new(state.take_pending_text().unwrap_or_else(|| sample.to_string()));
 
     let result = Memo::new(move |_| {
         execute_tool_wasm("jwt-decode", ToolInput::from_text(input.get()))
@@ -959,7 +971,12 @@ fn JwtWorkspace(state: AppState) -> impl IntoView {
 
 #[component]
 fn ImageConvertWorkspace(state: AppState) -> impl IntoView {
-    let source = RwSignal::new(Option::<FilePayload>::None);
+    let initial_file = state.take_pending_files().into_iter().next();
+    let initial_status = match &initial_file {
+        Some(f) => format!("Loaded {} ({} B) — choose target format & click Convert", f.name, f.bytes.len()),
+        None => "Drop or choose a PNG, JPEG, or WebP image to convert".to_string(),
+    };
+    let source = RwSignal::new(initial_file);
     let format = RwSignal::new("webp".to_string());
     let width = RwSignal::new(String::new());
     let height = RwSignal::new(String::new());
@@ -968,7 +985,7 @@ fn ImageConvertWorkspace(state: AppState) -> impl IntoView {
     let output = RwSignal::new(Option::<Result<ToolOutput, String>>::None);
     let busy = RwSignal::new(false);
 
-    state.set_status("Drop or choose a PNG, JPEG, or WebP image to convert", true);
+    state.set_status(initial_status, true);
 
     let on_pick = move |ev: web_sys::Event| {
         if let Some(target) = ev.target().and_then(|t| t.dyn_into::<HtmlInputElement>().ok()) {
@@ -1112,11 +1129,17 @@ fn ImageConvertWorkspace(state: AppState) -> impl IntoView {
 
 #[component]
 fn PdfMergeWorkspace(state: AppState) -> impl IntoView {
-    let files = RwSignal::new(Vec::<FilePayload>::new());
+    let initial_files = state.take_pending_files();
+    let initial_status = if initial_files.is_empty() {
+        "Add 2 or more PDFs to merge locally".to_string()
+    } else {
+        format!("{} PDF file(s) queued for merge", initial_files.len())
+    };
+    let files = RwSignal::new(initial_files);
     let output = RwSignal::new(Option::<Result<ToolOutput, String>>::None);
     let busy = RwSignal::new(false);
 
-    state.set_status("Add 2 or more PDFs to merge locally", true);
+    state.set_status(initial_status, true);
 
     let on_pick = move |ev: web_sys::Event| {
         if let Some(target) = ev.target().and_then(|t| t.dyn_into::<HtmlInputElement>().ok()) {
@@ -1255,13 +1278,18 @@ fn PdfMergeWorkspace(state: AppState) -> impl IntoView {
 
 #[component]
 fn PdfSplitWorkspace(state: AppState) -> impl IntoView {
-    let source = RwSignal::new(Option::<FilePayload>::None);
+    let initial_file = state.take_pending_files().into_iter().next();
+    let initial_status = match &initial_file {
+        Some(f) => format!("Loaded {} ({} B) — enter page ranges & click Split", f.name, f.bytes.len()),
+        None => "Choose a PDF and enter page ranges (e.g. 1-3, 5 or odd)".to_string(),
+    };
+    let source = RwSignal::new(initial_file);
     let pages = RwSignal::new("1".to_string());
     let mode = RwSignal::new("extract".to_string());
     let output = RwSignal::new(Option::<Result<ToolOutput, String>>::None);
     let busy = RwSignal::new(false);
 
-    state.set_status("Choose a PDF and enter page ranges (e.g. 1-3, 5 or odd)", true);
+    state.set_status(initial_status, true);
 
     let on_pick = move |ev: web_sys::Event| {
         if let Some(target) = ev.target().and_then(|t| t.dyn_into::<HtmlInputElement>().ok()) {

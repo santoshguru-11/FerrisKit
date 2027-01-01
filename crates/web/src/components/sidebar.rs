@@ -109,7 +109,7 @@ pub fn Sidebar(state: AppState) -> impl IntoView {
                     <Show when=move || !collapsed.get()>
                         <div class="min-w-0">
                             <div class="font-bold tracking-tight text-sm leading-tight truncate">"FERRISKIT"</div>
-                            <div class="text-xs font-mono text-stone-500 dark:text-stone-400 leading-tight">"fk · v0.3"</div>
+                            <div class="text-xs font-mono text-stone-500 dark:text-stone-400 leading-tight">"fk · v0.4"</div>
                         </div>
                     </Show>
                 </button>
@@ -187,6 +187,15 @@ pub fn Sidebar(state: AppState) -> impl IntoView {
                                 {move || state.recent.with(Vec::len)}
                             </span>
                         </Show>
+                    </button>
+                    <button
+                        class=move || nav_btn_class(state.route.get() == AppRoute::Settings)
+                        on:click=move |_| state.open_settings()
+                    >
+                        <span class="flex items-center gap-2.5 truncate">
+                            <span class="w-4 text-center shrink-0">"⚙"</span>
+                            <Show when=move || !collapsed.get()><span>"Settings"</span></Show>
+                        </span>
                     </button>
                 </div>
 

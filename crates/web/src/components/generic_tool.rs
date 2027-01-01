@@ -2,7 +2,7 @@ use crate::runtime::{
     copy_to_clipboard, download_file, execute_tool_smart, execute_tool_wasm, read_web_file,
 };
 use crate::state::AppState;
-use ferriskit_core::{FieldKind, FilePayload, ToolInput, ToolOutput, ToolRegistry};
+use ferriskit_core::{FieldKind, ToolInput, ToolOutput, ToolRegistry};
 use leptos::prelude::*;
 use std::collections::BTreeMap;
 use wasm_bindgen::JsCast;
@@ -49,9 +49,13 @@ pub fn GenericToolWorkspace(tool_id: String, state: AppState) -> impl IntoView {
         .cloned()
         .collect();
 
-    let text = RwSignal::new(meta.sample_input.to_string());
+    let initial_text = state
+        .take_pending_text()
+        .unwrap_or_else(|| meta.sample_input.to_string());
+    let initial_files = state.take_pending_files();
+    let text = RwSignal::new(initial_text);
     let params = RwSignal::new(initial_params);
-    let files = RwSignal::new(Vec::<FilePayload>::new());
+    let files = RwSignal::new(initial_files);
     let nonce = RwSignal::new(0u32);
     let async_out = RwSignal::new(Option::<Result<ToolOutput, String>>::None);
     let busy = RwSignal::new(false);
@@ -113,6 +117,10 @@ pub fn GenericToolWorkspace(tool_id: String, state: AppState) -> impl IntoView {
             busy.set(false);
         });
     };
+
+    if needs_file && !files.with_untracked(Vec::is_empty) {
+        trigger_async();
+    }
 
     let sample_str = meta.sample_input;
     let has_params = !param_fields.is_empty();
