@@ -6,9 +6,17 @@ use std::collections::BTreeSet;
 pub fn category_badge_classes(cat: ToolCategory) -> &'static str {
     match cat {
         ToolCategory::Data => "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400",
+        ToolCategory::Developer => "bg-indigo-500/15 text-indigo-700 dark:text-indigo-400",
         ToolCategory::Text => "bg-amber-500/15 text-amber-700 dark:text-amber-400",
         ToolCategory::Crypto => "bg-cyan-500/15 text-cyan-700 dark:text-cyan-400",
-        ToolCategory::Media => "bg-rose-500/15 text-rose-700 dark:text-rose-400",
+        ToolCategory::Images => "bg-purple-500/15 text-purple-700 dark:text-purple-400",
+        ToolCategory::Pdf => "bg-rose-500/15 text-rose-700 dark:text-rose-400",
+        ToolCategory::Design => "bg-pink-500/15 text-pink-700 dark:text-pink-400",
+        ToolCategory::Calculators => "bg-orange-500/15 text-orange-700 dark:text-orange-400",
+        ToolCategory::Files => "bg-teal-500/15 text-teal-700 dark:text-teal-400",
+        ToolCategory::Business => "bg-yellow-500/15 text-yellow-700 dark:text-yellow-400",
+        ToolCategory::Social => "bg-fuchsia-500/15 text-fuchsia-700 dark:text-fuchsia-400",
+        ToolCategory::Audio => "bg-violet-500/15 text-violet-700 dark:text-violet-400",
     }
 }
 
@@ -17,9 +25,7 @@ pub fn Sidebar(state: AppState) -> impl IntoView {
     let expanded = RwSignal::new({
         let mut s = BTreeSet::new();
         s.insert(ToolCategory::Data);
-        s.insert(ToolCategory::Text);
-        s.insert(ToolCategory::Crypto);
-        s.insert(ToolCategory::Media);
+        s.insert(ToolCategory::Developer);
         s
     });
 
@@ -34,6 +40,7 @@ pub fn Sidebar(state: AppState) -> impl IntoView {
     };
 
     let registry = ToolRegistry::new();
+    let total_tools = registry.all().len();
     let cat_groups: Vec<(ToolCategory, Vec<(&'static str, &'static str, bool)>)> = ToolCategory::ALL
         .iter()
         .map(|&cat| {
@@ -49,11 +56,29 @@ pub fn Sidebar(state: AppState) -> impl IntoView {
         })
         .collect();
 
+    // Auto-expand the active tool's category when navigating via Command Palette or Dashboard.
+    let tool_to_cat: Vec<(&'static str, ToolCategory)> = registry
+        .all()
+        .iter()
+        .map(|t| {
+            let m = t.metadata();
+            (m.id, m.category)
+        })
+        .collect();
+    Effect::new(move |_| {
+        if let AppRoute::Tool(ref id) = state.route.get() {
+            if let Some(&(_, cat)) = tool_to_cat.iter().find(|&&(tid, _)| tid == id) {
+                expanded.update(|set| {
+                    set.insert(cat);
+                });
+            }
+        }
+    });
+
     let collapsed = state.sidebar_collapsed;
     let mobile_open = state.mobile_menu_open;
 
     view! {
-        // Mobile backdrop
         <Show when=move || mobile_open.get()>
             <div
                 class="fixed inset-0 z-30 bg-black/50 md:hidden"
@@ -74,10 +99,7 @@ pub fn Sidebar(state: AppState) -> impl IntoView {
         >
             // Brand Header
             <div class="h-14 px-3.5 flex items-center justify-between border-b border-stone-200 dark:border-stone-800 shrink-0">
-                <button
-                    class="flex items-center gap-2.5 text-left min-w-0"
-                    on:click=move |_| state.open_home()
-                >
+                <button class="flex items-center gap-2.5 text-left min-w-0" on:click=move |_| state.open_home()>
                     <div class="w-8 h-8 rounded-lg grid grid-cols-2 gap-0.5 p-1 bg-white dark:bg-[#23221E] border border-stone-200 dark:border-stone-700 shrink-0">
                         <span class="rounded-[2px] bg-orange-600"></span>
                         <span class="rounded-[2px] bg-emerald-500"></span>
@@ -87,7 +109,7 @@ pub fn Sidebar(state: AppState) -> impl IntoView {
                     <Show when=move || !collapsed.get()>
                         <div class="min-w-0">
                             <div class="font-bold tracking-tight text-sm leading-tight truncate">"FERRISKIT"</div>
-                            <div class="text-xs font-mono text-stone-500 dark:text-stone-400 leading-tight">"fk · v0.1"</div>
+                            <div class="text-xs font-mono text-stone-500 dark:text-stone-400 leading-tight">"fk · v0.2"</div>
                         </div>
                     </Show>
                 </button>
@@ -107,7 +129,7 @@ pub fn Sidebar(state: AppState) -> impl IntoView {
                 </button>
             </div>
 
-            // Search Everything Trigger (Cmd+K / Ctrl+K)
+            // Search Trigger
             <div class="p-3 shrink-0">
                 <button
                     id="sidebar-search-btn"
@@ -117,7 +139,7 @@ pub fn Sidebar(state: AppState) -> impl IntoView {
                     <span class="flex items-center gap-2 truncate">
                         <span>"⌕"</span>
                         <Show when=move || !collapsed.get()>
-                            <span class="truncate">"Search everything"</span>
+                            <span class="truncate">"Search 62 tools..."</span>
                         </Show>
                     </span>
                     <Show when=move || !collapsed.get()>
@@ -126,14 +148,11 @@ pub fn Sidebar(state: AppState) -> impl IntoView {
                 </button>
             </div>
 
-            // Primary Nav + Expandable Categories
+            // Primary Nav + 12 Categories
             <nav class="flex-1 overflow-y-auto px-3 pb-3 space-y-4">
                 <div class="space-y-1">
                     <button
-                        class=move || {
-                            let active = state.route.get() == AppRoute::Home;
-                            nav_btn_class(active)
-                        }
+                        class=move || nav_btn_class(state.route.get() == AppRoute::Home)
                         on:click=move |_| state.open_home()
                     >
                         <span class="flex items-center gap-2.5 truncate">
@@ -141,16 +160,9 @@ pub fn Sidebar(state: AppState) -> impl IntoView {
                             <Show when=move || !collapsed.get()><span>"Home"</span></Show>
                         </span>
                     </button>
-
                     <button
-                        class=move || {
-                            let active = state.route.get() == AppRoute::Favorites;
-                            nav_btn_class(active)
-                        }
-                        on:click=move |_| {
-                            state.route.set(AppRoute::Favorites);
-                            mobile_open.set(false);
-                        }
+                        class=move || nav_btn_class(state.route.get() == AppRoute::Favorites)
+                        on:click=move |_| { state.route.set(AppRoute::Favorites); mobile_open.set(false); }
                     >
                         <span class="flex items-center gap-2.5 truncate">
                             <span class="w-4 text-center shrink-0">"★"</span>
@@ -162,16 +174,9 @@ pub fn Sidebar(state: AppState) -> impl IntoView {
                             </span>
                         </Show>
                     </button>
-
                     <button
-                        class=move || {
-                            let active = state.route.get() == AppRoute::Recent;
-                            nav_btn_class(active)
-                        }
-                        on:click=move |_| {
-                            state.route.set(AppRoute::Recent);
-                            mobile_open.set(false);
-                        }
+                        class=move || nav_btn_class(state.route.get() == AppRoute::Recent)
+                        on:click=move |_| { state.route.set(AppRoute::Recent); mobile_open.set(false); }
                     >
                         <span class="flex items-center gap-2.5 truncate">
                             <span class="w-4 text-center shrink-0">"◷"</span>
@@ -185,11 +190,10 @@ pub fn Sidebar(state: AppState) -> impl IntoView {
                     </button>
                 </div>
 
-                // Category List
-                <div class="pt-2 border-t border-stone-200 dark:border-stone-800 space-y-1.5">
+                <div class="pt-2 border-t border-stone-200 dark:border-stone-800 space-y-1">
                     <Show when=move || !collapsed.get()>
                         <div class="px-2 pb-1 text-xs font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">
-                            "Tools · 11"
+                            {format!("12 Categories · {total_tools} Tools")}
                         </div>
                     </Show>
 
@@ -205,7 +209,7 @@ pub fn Sidebar(state: AppState) -> impl IntoView {
                                         on:click=move |_| toggle_cat(cat)
                                     >
                                         <span class="flex items-center gap-2 min-w-0">
-                                            <span class=format!("w-6 h-6 rounded-md flex items-center justify-center font-bold font-mono text-xs shrink-0 {badge}")>
+                                            <span class=format!("w-7 h-6 rounded-md flex items-center justify-center font-bold font-mono text-[11px] shrink-0 {badge}")>
                                                 {cat.icon()}
                                             </span>
                                             <Show when=move || !collapsed.get()>
@@ -213,7 +217,7 @@ pub fn Sidebar(state: AppState) -> impl IntoView {
                                             </Show>
                                         </span>
                                         <Show when=move || !collapsed.get()>
-                                            <span class="flex items-center gap-1.5 text-stone-500 dark:text-stone-400 font-mono">
+                                            <span class="flex items-center gap-1 text-stone-500 dark:text-stone-400 font-mono shrink-0">
                                                 <span>{count}</span>
                                                 <span>{move || if expanded.with(|s| s.contains(&cat)) { "▾" } else { "▸" }}</span>
                                             </span>
@@ -256,7 +260,6 @@ pub fn Sidebar(state: AppState) -> impl IntoView {
                 </div>
             </nav>
 
-            // Footer
             <Show when=move || !collapsed.get()>
                 <div class="p-3 border-t border-stone-200 dark:border-stone-800 space-y-1.5 text-xs text-stone-500 dark:text-stone-400 shrink-0">
                     <div class="flex items-center justify-between">

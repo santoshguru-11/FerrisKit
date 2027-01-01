@@ -2,57 +2,105 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use thiserror::Error;
 
-/// Top-level tool categories modeled for fast discovery across Web, Desktop, and CLI.
+/// All 12 tool categories modeled after JellyKit / OpenJellyKit for instant discovery across Web, Desktop, and CLI.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ToolCategory {
     Data,
+    Developer,
     Text,
     Crypto,
-    Media,
+    Images,
+    Pdf,
+    Design,
+    Calculators,
+    Files,
+    Business,
+    Social,
+    Audio,
 }
 
 impl ToolCategory {
     pub const ALL: &'static [ToolCategory] = &[
         ToolCategory::Data,
+        ToolCategory::Developer,
         ToolCategory::Text,
         ToolCategory::Crypto,
-        ToolCategory::Media,
+        ToolCategory::Images,
+        ToolCategory::Pdf,
+        ToolCategory::Design,
+        ToolCategory::Calculators,
+        ToolCategory::Files,
+        ToolCategory::Business,
+        ToolCategory::Social,
+        ToolCategory::Audio,
     ];
 
     pub fn id(self) -> &'static str {
         match self {
             ToolCategory::Data => "data",
+            ToolCategory::Developer => "developer",
             ToolCategory::Text => "text",
             ToolCategory::Crypto => "crypto",
-            ToolCategory::Media => "media",
+            ToolCategory::Images => "images",
+            ToolCategory::Pdf => "pdf",
+            ToolCategory::Design => "design",
+            ToolCategory::Calculators => "calculators",
+            ToolCategory::Files => "files",
+            ToolCategory::Business => "business",
+            ToolCategory::Social => "social",
+            ToolCategory::Audio => "audio",
         }
     }
 
     pub fn label(self) -> &'static str {
         match self {
-            ToolCategory::Data => "Data Formatters",
-            ToolCategory::Text => "Text & Diff",
+            ToolCategory::Data => "Data & Spreadsheets",
+            ToolCategory::Developer => "Developer",
+            ToolCategory::Text => "Text & Writing",
             ToolCategory::Crypto => "Crypto & Security",
-            ToolCategory::Media => "Media & PDF",
+            ToolCategory::Images => "Images",
+            ToolCategory::Pdf => "PDF & Documents",
+            ToolCategory::Design => "Design & Color",
+            ToolCategory::Calculators => "Calculators & Units",
+            ToolCategory::Files => "Files & Archives",
+            ToolCategory::Business => "Business & Finance",
+            ToolCategory::Social => "Social & Marketing",
+            ToolCategory::Audio => "Audio & Media",
         }
     }
 
     pub fn short_label(self) -> &'static str {
         match self {
             ToolCategory::Data => "Data",
+            ToolCategory::Developer => "Dev",
             ToolCategory::Text => "Text",
-            ToolCategory::Crypto => "Crypto",
-            ToolCategory::Media => "Media",
+            ToolCategory::Crypto => "Security",
+            ToolCategory::Images => "Images",
+            ToolCategory::Pdf => "PDF",
+            ToolCategory::Design => "Design",
+            ToolCategory::Calculators => "Calc",
+            ToolCategory::Files => "Files",
+            ToolCategory::Business => "Business",
+            ToolCategory::Social => "Social",
+            ToolCategory::Audio => "Audio",
         }
     }
 
     pub fn icon(self) -> &'static str {
         match self {
             ToolCategory::Data => "{}",
+            ToolCategory::Developer => "</>",
             ToolCategory::Text => "Aa",
             ToolCategory::Crypto => "#",
-            ToolCategory::Media => "PDF",
+            ToolCategory::Images => "IMG",
+            ToolCategory::Pdf => "PDF",
+            ToolCategory::Design => "CLR",
+            ToolCategory::Calculators => "±",
+            ToolCategory::Files => "ZIP",
+            ToolCategory::Business => "$",
+            ToolCategory::Social => "QR",
+            ToolCategory::Audio => "WAV",
         }
     }
 }
@@ -67,6 +115,7 @@ pub enum FieldKind {
     Select { options: Vec<String> },
     Bool,
     Number,
+    Color,
     File { accept: Vec<String> },
     FileList { accept: Vec<String> },
     HtmlPreview,
@@ -130,6 +179,8 @@ pub struct ToolMetadata {
     pub supports_stdin: bool,
     /// When true, the Tauri desktop app prefers native multi-threaded Rust commands over WASM.
     pub heavy_native: bool,
+    /// Optional sample text input used to pre-populate or reset the web workbench.
+    pub sample_input: &'static str,
 }
 
 /// Binary file payload passed between Web, Tauri IPC, CLI, and `ferriskit-core`.
@@ -186,7 +237,20 @@ impl ToolInput {
     pub fn param_usize(&self, key: &str, default: usize) -> Result<usize, ToolError> {
         match self.param(key) {
             Some(v) if !v.trim().is_empty() => v.trim().parse::<usize>().map_err(|_| {
-                ToolError::InvalidInput(format!("parameter `{key}` must be a non-negative integer, got `{v}`"))
+                ToolError::InvalidInput(format!(
+                    "parameter `{key}` must be a non-negative integer, got `{v}`"
+                ))
+            }),
+            _ => Ok(default),
+        }
+    }
+
+    pub fn param_f64(&self, key: &str, default: f64) -> Result<f64, ToolError> {
+        match self.param(key) {
+            Some(v) if !v.trim().is_empty() => v.trim().parse::<f64>().map_err(|_| {
+                ToolError::InvalidInput(format!(
+                    "parameter `{key}` must be a valid number, got `{v}`"
+                ))
             }),
             _ => Ok(default),
         }
@@ -208,6 +272,16 @@ impl ToolOutput {
             text: Some(text.into()),
             ..Default::default()
         }
+    }
+
+    pub fn with_html(mut self, html: impl Into<String>) -> Self {
+        self.html = Some(html.into());
+        self
+    }
+
+    pub fn with_file(mut self, file: FilePayload) -> Self {
+        self.files.push(file);
+        self
     }
 
     pub fn with_meta(mut self, key: impl Into<String>, value: impl Into<String>) -> Self {

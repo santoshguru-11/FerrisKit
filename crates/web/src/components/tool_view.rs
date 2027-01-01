@@ -1,3 +1,4 @@
+use crate::components::generic_tool::GenericToolWorkspace;
 use crate::runtime::{
     copy_to_clipboard, download_file, execute_tool_smart, execute_tool_wasm, read_web_file,
 };
@@ -22,12 +23,7 @@ pub fn ToolWorkspace(tool_id: String, state: AppState) -> impl IntoView {
         "image-convert" => view! { <ImageConvertWorkspace state=state /> }.into_any(),
         "pdf-merge" => view! { <PdfMergeWorkspace state=state /> }.into_any(),
         "pdf-split" => view! { <PdfSplitWorkspace state=state /> }.into_any(),
-        _ => view! {
-            <div class="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#1E1D1A] p-6 text-sm text-stone-500">
-                "Unknown tool."
-            </div>
-        }
-        .into_any(),
+        _ => view! { <GenericToolWorkspace tool_id=tool_id state=state /> }.into_any(),
     }
 }
 
@@ -717,12 +713,11 @@ fn HashWorkspace(state: AppState) -> impl IntoView {
                 }}
             </div>
 
-            // SHA-256 & SHA-512 Output Cards
+            // SHA-256, SHA-512, SHA-1, MD5, CRC32 Output Cards
             <div class="space-y-2.5">
-                {["sha256", "sha512"]
+                {[("sha256", "SHA-256"), ("sha512", "SHA-512"), ("sha1", "SHA-1 (Legacy)"), ("md5", "MD5 (Legacy)"), ("crc32", "CRC32")]
                     .into_iter()
-                    .map(|key| {
-                        let label = if key == "sha256" { "SHA-256" } else { "SHA-512" };
+                    .map(|(key, label)| {
                         let dom_id = format!("hash-output-{key}");
                         view! {
                             <div class="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#1E1D1A] p-3.5 flex items-start justify-between gap-3">

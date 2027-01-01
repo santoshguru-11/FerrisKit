@@ -173,46 +173,67 @@ pub fn DashboardView(state: AppState) -> impl IntoView {
                 </div>
             </section>
 
-            // Category Filter Tabs + Tool Grid
-            <section class="space-y-4">
-                <div class="flex flex-wrap items-center justify-between gap-3">
-                    <h2 class="font-bold text-base">"All Tools"</h2>
-                    <div class="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap pb-1">
-                        <button
-                            class=move || filter_pill_class(filter.get().is_none())
-                            on:click=move |_| filter.set(None)
-                        >
-                            {format!("All ({total_count})")}
-                        </button>
-                        {ToolCategory::ALL
-                            .iter()
-                            .map(|&cat| {
-                                let count = all_tools.iter().filter(|t| t.category == cat).count();
-                                view! {
-                                    <button
-                                        class=move || filter_pill_class(filter.get() == Some(cat))
-                                        on:click=move |_| filter.set(Some(cat))
-                                    >
-                                        {format!("{} ({count})", cat.label())}
-                                    </button>
-                                }
-                            })
-                            .collect_view()}
-                    </div>
-                </div>
+            // Category Filter Tabs + Inline Search + Tool Grid
+            {
+                let search_q = RwSignal::new(String::new());
+                view! {
+                    <section class="space-y-4">
+                        <div class="flex flex-wrap items-center justify-between gap-3">
+                            <h2 class="font-bold text-base">{format!("All {total_count} Tools · 12 Categories")}</h2>
+                            <input
+                                type="text"
+                                placeholder="Filter tools by name or keyword..."
+                                class="w-full sm:w-64 px-3 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-[#1E1D1A] text-xs focus:outline-none focus:border-orange-500"
+                                prop:value=move || search_q.get()
+                                on:input=move |ev| search_q.set(event_target_value(&ev))
+                            />
+                        </div>
 
-                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-                    {move || {
-                        let active_cat = filter.get();
-                        all_for_grid
-                            .iter()
-                            .filter(|t| active_cat.is_none_or(|c| t.category == c))
-                            .cloned()
-                            .map(|t| view! { <ToolCard tool=t state=state /> })
-                            .collect_view()
-                    }}
-                </div>
-            </section>
+                        <div class="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap pb-1">
+                            <button
+                                class=move || filter_pill_class(filter.get().is_none())
+                                on:click=move |_| filter.set(None)
+                            >
+                                {format!("All ({total_count})")}
+                            </button>
+                            {ToolCategory::ALL
+                                .iter()
+                                .map(|&cat| {
+                                    let count = all_tools.iter().filter(|t| t.category == cat).count();
+                                    view! {
+                                        <button
+                                            class=move || filter_pill_class(filter.get() == Some(cat))
+                                            on:click=move |_| filter.set(Some(cat))
+                                        >
+                                            {format!("{} ({count})", cat.short_label())}
+                                        </button>
+                                    }
+                                })
+                                .collect_view()}
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                            {move || {
+                                let active_cat = filter.get();
+                                let q = search_q.get().trim().to_ascii_lowercase();
+                                all_for_grid
+                                    .iter()
+                                    .filter(|t| active_cat.is_none_or(|c| t.category == c))
+                                    .filter(|t| {
+                                        q.is_empty()
+                                            || t.name.to_ascii_lowercase().contains(&q)
+                                            || t.id.to_ascii_lowercase().contains(&q)
+                                            || t.description.to_ascii_lowercase().contains(&q)
+                                            || t.keywords.iter().any(|k| k.to_ascii_lowercase().contains(&q))
+                                    })
+                                    .cloned()
+                                    .map(|t| view! { <ToolCard tool=t state=state /> })
+                                    .collect_view()
+                            }}
+                        </div>
+                    </section>
+                }
+            }
         </div>
     }
 }

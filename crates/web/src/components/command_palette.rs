@@ -192,7 +192,7 @@ pub fn CommandPalette(state: AppState) -> impl IntoView {
                         </div>
                         <span class="flex items-center gap-1.5">
                             <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-                            <span>"11 pure-Rust tools · runs locally"</span>
+                            <span>"62 pure-Rust tools · 12 categories · runs locally"</span>
                         </span>
                     </div>
                 </div>

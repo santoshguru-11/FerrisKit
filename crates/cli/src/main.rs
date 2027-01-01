@@ -213,9 +213,15 @@ fn run_tool_command(registry: &ToolRegistry, sub_name: &str, matches: &ArgMatche
         paths.extend(vals.map(PathBuf::from));
     }
 
-    let is_binary_tool = matches!(meta.id, "image-convert" | "pdf-merge" | "pdf-split");
+    let has_required_file = schema.inputs.iter().any(|f| {
+        f.required && matches!(f.kind, FieldKind::File { .. } | FieldKind::FileList { .. })
+    });
+    let has_optional_file = schema.inputs.iter().any(|f| {
+        matches!(f.kind, FieldKind::File { .. } | FieldKind::FileList { .. })
+    });
+    let is_binary_tool = has_required_file || (has_optional_file && !paths.is_empty());
 
-    if meta.id == "text-diff" {
+    if meta.id == "text-diff" || meta.id == "json-diff" {
         if let Some(text) = matches.get_one::<String>("text") {
             input.text = Some(text.clone());
         } else if let Some(first) = paths.first() {

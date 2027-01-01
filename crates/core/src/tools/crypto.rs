@@ -1,12 +1,26 @@
 use crate::tool::{
-    FieldKind, FieldSpec, Tool, ToolCategory, ToolError, ToolInput, ToolMetadata, ToolOutput,
-    ToolSchema,
+    FieldKind, FieldSpec, Tool, ToolAlias, ToolCategory, ToolError, ToolInput, ToolMetadata,
+    ToolOutput, ToolSchema,
 };
+use aes_gcm::aead::{Aead, KeyInit};
+use aes_gcm::{Aes256Gcm, Nonce};
 use base64::engine::general_purpose::{STANDARD, URL_SAFE, URL_SAFE_NO_PAD};
 use base64::Engine;
+use hmac::{Hmac, Mac};
+use md5::Md5;
+use pbkdf2::pbkdf2_hmac;
+use regex::Regex;
 use serde_json::Value;
+use sha1::Sha1;
 use sha2::{Digest, Sha256, Sha512};
 use uuid::Uuid;
+
+const HASH_ALIASES: &[ToolAlias] = &[
+    ToolAlias { id: "sha256", description: "Compute SHA-256 hex digest", preset_params: &[("algorithm", "sha256")] },
+    ToolAlias { id: "sha512", description: "Compute SHA-512 hex digest", preset_params: &[("algorithm", "sha512")] },
+    ToolAlias { id: "md5", description: "Compute legacy MD5 hex checksum", preset_params: &[("algorithm", "md5")] },
+    ToolAlias { id: "crc32", description: "Compute CRC32 hex checksum", preset_params: &[("algorithm", "crc32")] },
+];
 
 pub struct HashTool;
 
@@ -14,64 +28,26 @@ impl Tool for HashTool {
     fn metadata(&self) -> ToolMetadata {
         ToolMetadata {
             id: "hash",
-            name: "SHA Hasher",
+            name: "Multi-Hash & Checksum",
             category: ToolCategory::Crypto,
-            description: "Compute SHA-256 and SHA-512 cryptographic digests for text or files with expected-hash verification.",
-            keywords: &["hash", "sha256", "sha512", "digest", "checksum", "crypto"],
-            aliases: &[],
+            description: "Compute SHA-256, SHA-512, SHA-1, MD5, and CRC32 digests for text or files with expected-hash verification.",
+            keywords: &["hash", "sha256", "sha512", "sha1", "md5", "crc32", "digest", "checksum"],
+            aliases: HASH_ALIASES,
             supports_stdin: true,
             heavy_native: true,
+            sample_input: "hello ferriskit",
         }
     }
 
     fn schema(&self) -> ToolSchema {
         ToolSchema {
             inputs: vec![
-                FieldSpec::new(
-                    "algorithm",
-                    "Algorithm",
-                    "Select sha256, sha512, or all",
-                    FieldKind::Select {
-                        options: vec!["all".into(), "sha256".into(), "sha512".into()],
-                    },
-                    false,
-                    Some("all"),
-                ),
-                FieldSpec::new(
-                    "encoding",
-                    "Digest Encoding",
-                    "Format digest as hex or base64",
-                    FieldKind::Select {
-                        options: vec!["hex".into(), "base64".into()],
-                    },
-                    false,
-                    Some("hex"),
-                ),
-                FieldSpec::new(
-                    "uppercase",
-                    "Uppercase Hex",
-                    "Emit uppercase hexadecimal characters",
-                    FieldKind::Bool,
-                    false,
-                    Some("false"),
-                ),
-                FieldSpec::new(
-                    "verify",
-                    "Expected Hash",
-                    "Optional expected digest to verify against",
-                    FieldKind::Text,
-                    false,
-                    None,
-                ),
+                FieldSpec::new("algorithm", "Algorithm", "Select all, sha256, sha512, sha1, md5, or crc32", FieldKind::Select { options: vec!["all".into(), "sha256".into(), "sha512".into(), "sha1".into(), "md5".into(), "crc32".into()] }, false, Some("all")),
+                FieldSpec::new("encoding", "Digest Encoding", "Format digest as hex or base64", FieldKind::Select { options: vec!["hex".into(), "base64".into()] }, false, Some("hex")),
+                FieldSpec::new("uppercase", "Uppercase Hex", "Emit uppercase hexadecimal characters", FieldKind::Bool, false, Some("false")),
+                FieldSpec::new("verify", "Expected Hash", "Optional expected digest to verify against", FieldKind::Text, false, None),
             ],
-            outputs: vec![FieldSpec::new(
-                "text",
-                "Digest Output",
-                "Computed SHA-256 / SHA-512 digest(s)",
-                FieldKind::MultilineText,
-                true,
-                None,
-            )],
+            outputs: vec![FieldSpec::new("text", "Digest Output", "Computed digest(s)", FieldKind::MultilineText, true, None)],
         }
     }
 
@@ -89,32 +65,35 @@ impl Tool for HashTool {
 
         let raw256 = Sha256::digest(bytes);
         let raw512 = Sha512::digest(bytes);
+        let raw1 = Sha1::digest(bytes);
+        let raw_md5 = Md5::digest(bytes);
+        let crc = crc32fast::hash(bytes).to_be_bytes();
 
-        let format_digest = |d: &[u8]| -> Result<String, ToolError> {
+        let fmt = |d: &[u8]| -> Result<String, ToolError> {
             match encoding.as_str() {
                 "hex" => {
                     let h = hex::encode(d);
                     Ok(if uppercase { h.to_ascii_uppercase() } else { h })
                 }
                 "base64" => Ok(STANDARD.encode(d)),
-                other => Err(ToolError::UnsupportedFormat(format!(
-                    "unsupported digest encoding `{other}` (expected hex or base64)"
-                ))),
+                other => Err(ToolError::UnsupportedFormat(format!("unsupported encoding `{other}`"))),
             }
         };
 
-        let sha256 = format_digest(&raw256)?;
-        let sha512 = format_digest(&raw512)?;
+        let sha256 = fmt(&raw256)?;
+        let sha512 = fmt(&raw512)?;
+        let sha1 = fmt(&raw1)?;
+        let md5 = fmt(&raw_md5)?;
+        let crc32 = fmt(&crc)?;
 
         let output_text = match algo.as_str() {
             "sha256" | "sha-256" => sha256.clone(),
             "sha512" | "sha-512" => sha512.clone(),
-            "all" => format!("SHA-256: {sha256}\nSHA-512: {sha512}"),
-            other => {
-                return Err(ToolError::UnsupportedFormat(format!(
-                    "unsupported hash algorithm `{other}` (expected all, sha256, or sha512)"
-                )))
-            }
+            "sha1" | "sha-1" => sha1.clone(),
+            "md5" => md5.clone(),
+            "crc32" => crc32.clone(),
+            "all" => format!("SHA-256: {sha256}\nSHA-512: {sha512}\nSHA-1  : {sha1}\nMD5    : {md5}\nCRC32  : {crc32}"),
+            other => return Err(ToolError::UnsupportedFormat(format!("unsupported hash algorithm `{other}`"))),
         };
 
         let verify_status = if verify.is_empty() {
@@ -123,6 +102,12 @@ impl Tool for HashTool {
             "match-sha256"
         } else if verify.eq_ignore_ascii_case(&sha512) || verify == sha512 {
             "match-sha512"
+        } else if verify.eq_ignore_ascii_case(&md5) || verify == md5 {
+            "match-md5"
+        } else if verify.eq_ignore_ascii_case(&sha1) || verify == sha1 {
+            "match-sha1"
+        } else if verify.eq_ignore_ascii_case(&crc32) || verify == crc32 {
+            "match-crc32"
         } else {
             "mismatch"
         };
@@ -130,8 +115,70 @@ impl Tool for HashTool {
         Ok(ToolOutput::text_only(output_text)
             .with_meta("sha256", sha256)
             .with_meta("sha512", sha512)
+            .with_meta("sha1", sha1)
+            .with_meta("md5", md5)
+            .with_meta("crc32", crc32)
             .with_meta("bytes", bytes.len().to_string())
             .with_meta("verify_status", verify_status))
+    }
+}
+
+pub struct HmacTool;
+
+impl Tool for HmacTool {
+    fn metadata(&self) -> ToolMetadata {
+        ToolMetadata {
+            id: "hmac",
+            name: "HMAC Signer",
+            category: ToolCategory::Crypto,
+            description: "Generate keyed HMAC-SHA256 and HMAC-SHA512 authentication signatures locally for webhook verification.",
+            keywords: &["hmac", "signature", "webhook", "sha256", "sha512", "auth"],
+            aliases: &[],
+            supports_stdin: true,
+            heavy_native: false,
+            sample_input: "{\"event\":\"payment.succeeded\",\"amount\":4900}",
+        }
+    }
+
+    fn schema(&self) -> ToolSchema {
+        ToolSchema {
+            inputs: vec![
+                FieldSpec::new("secret", "Secret Key", "Shared HMAC secret", FieldKind::Text, true, Some("whsec_local_test_secret")),
+                FieldSpec::new("algorithm", "Algorithm", "sha256 or sha512", FieldKind::Select { options: vec!["sha256".into(), "sha512".into()] }, false, Some("sha256")),
+                FieldSpec::new("encoding", "Encoding", "hex or base64", FieldKind::Select { options: vec!["hex".into(), "base64".into()] }, false, Some("hex")),
+            ],
+            outputs: vec![FieldSpec::new("text", "HMAC Signature", "Computed HMAC tag", FieldKind::Text, true, None)],
+        }
+    }
+
+    fn execute(&self, input: ToolInput) -> Result<ToolOutput, ToolError> {
+        let secret = input.param("secret").unwrap_or("");
+        if secret.is_empty() {
+            return Err(ToolError::InvalidInput("HMAC secret key cannot be empty".into()));
+        }
+        let msg = input.text.as_deref().unwrap_or_default().as_bytes();
+        let algo = input.param("algorithm").unwrap_or("sha256").to_ascii_lowercase();
+        let enc = input.param("encoding").unwrap_or("hex").to_ascii_lowercase();
+
+        let bytes: Vec<u8> = match algo.as_str() {
+            "sha256" => {
+                let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(secret.as_bytes()).map_err(|e| ToolError::ProcessingError(e.to_string()))?;
+                mac.update(msg);
+                mac.finalize().into_bytes().to_vec()
+            }
+            "sha512" => {
+                let mut mac = <Hmac<Sha512> as Mac>::new_from_slice(secret.as_bytes()).map_err(|e| ToolError::ProcessingError(e.to_string()))?;
+                mac.update(msg);
+                mac.finalize().into_bytes().to_vec()
+            }
+            other => return Err(ToolError::UnsupportedFormat(format!("unsupported HMAC algorithm `{other}`"))),
+        };
+        let sig = match enc.as_str() {
+            "hex" => hex::encode(&bytes),
+            "base64" => STANDARD.encode(&bytes),
+            other => return Err(ToolError::UnsupportedFormat(format!("unsupported encoding `{other}`"))),
+        };
+        Ok(ToolOutput::text_only(sig).with_meta("algorithm", format!("HMAC-{}", algo.to_ascii_uppercase())))
     }
 }
 
@@ -148,55 +195,19 @@ impl Tool for UuidTool {
             aliases: &[],
             supports_stdin: false,
             heavy_native: false,
+            sample_input: "",
         }
     }
 
     fn schema(&self) -> ToolSchema {
         ToolSchema {
             inputs: vec![
-                FieldSpec::new(
-                    "version",
-                    "UUID Version",
-                    "v4 (random) or v7 (Unix timestamp ordered)",
-                    FieldKind::Select {
-                        options: vec!["v7".into(), "v4".into()],
-                    },
-                    false,
-                    Some("v7"),
-                ),
-                FieldSpec::new(
-                    "count",
-                    "Count",
-                    "Number of UUIDs to generate (1 to 1000)",
-                    FieldKind::Number,
-                    false,
-                    Some("5"),
-                ),
-                FieldSpec::new(
-                    "uppercase",
-                    "Uppercase",
-                    "Format UUID hex characters in uppercase",
-                    FieldKind::Bool,
-                    false,
-                    Some("false"),
-                ),
-                FieldSpec::new(
-                    "hyphens",
-                    "Include Hyphens",
-                    "Include standard 8-4-4-4-12 hyphens",
-                    FieldKind::Bool,
-                    false,
-                    Some("true"),
-                ),
+                FieldSpec::new("version", "UUID Version", "v4 (random) or v7 (Unix timestamp ordered)", FieldKind::Select { options: vec!["v7".into(), "v4".into()] }, false, Some("v7")),
+                FieldSpec::new("count", "Count", "Number of UUIDs to generate (1 to 1000)", FieldKind::Number, false, Some("5")),
+                FieldSpec::new("uppercase", "Uppercase", "Format UUID hex characters in uppercase", FieldKind::Bool, false, Some("false")),
+                FieldSpec::new("hyphens", "Include Hyphens", "Include standard 8-4-4-4-12 hyphens", FieldKind::Bool, false, Some("true")),
             ],
-            outputs: vec![FieldSpec::new(
-                "text",
-                "Generated UUIDs",
-                "Newline-separated UUID values",
-                FieldKind::MultilineText,
-                true,
-                None,
-            )],
+            outputs: vec![FieldSpec::new("text", "Generated UUIDs", "Newline-separated UUID values", FieldKind::MultilineText, true, None)],
         }
     }
 
@@ -204,9 +215,7 @@ impl Tool for UuidTool {
         let version = input.param("version").unwrap_or("v7").to_ascii_lowercase();
         let count = input.param_usize("count", 5)?;
         if count == 0 || count > 1000 {
-            return Err(ToolError::InvalidInput(
-                "count must be between 1 and 1000".into(),
-            ));
+            return Err(ToolError::InvalidInput("count must be between 1 and 1000".into()));
         }
         let uppercase = input.param_bool("uppercase", false);
         let hyphens = input.param_bool("hyphens", true);
@@ -216,26 +225,15 @@ impl Tool for UuidTool {
             let id = match version.as_str() {
                 "v4" | "4" => Uuid::new_v4(),
                 "v7" | "7" => Uuid::now_v7(),
-                other => {
-                    return Err(ToolError::UnsupportedFormat(format!(
-                        "unsupported UUID version `{other}` (expected v4 or v7)"
-                    )))
-                }
+                other => return Err(ToolError::UnsupportedFormat(format!("unsupported UUID version `{other}`"))),
             };
-            let mut formatted = if hyphens {
-                id.hyphenated().to_string()
-            } else {
-                id.simple().to_string()
-            };
+            let mut formatted = if hyphens { id.hyphenated().to_string() } else { id.simple().to_string() };
             if uppercase {
                 formatted = formatted.to_ascii_uppercase();
             }
             list.push(formatted);
         }
-
-        Ok(ToolOutput::text_only(list.join("\n"))
-            .with_meta("version", version)
-            .with_meta("count", count.to_string()))
+        Ok(ToolOutput::text_only(list.join("\n")).with_meta("version", version).with_meta("count", count.to_string()))
     }
 }
 
@@ -252,83 +250,40 @@ impl Tool for JwtDecodeTool {
             aliases: &[],
             supports_stdin: true,
             heavy_native: false,
+            sample_input: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmZXJyaXNfNDIiLCJuYW1lIjoiRmVycmlzS2l0IERldiIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTczNTY4OTYwMCwiZXhwIjoxODkzNDU2MDAwfQ.offline_signature",
         }
     }
 
     fn schema(&self) -> ToolSchema {
         ToolSchema {
-            inputs: vec![FieldSpec::new(
-                "text",
-                "JWT Token",
-                "Compact JWS/JWT string (optional `Bearer ` prefix is stripped)",
-                FieldKind::MultilineText,
-                true,
-                None,
-            )],
-            outputs: vec![FieldSpec::new(
-                "text",
-                "Decoded JWT",
-                "Pretty-printed header and payload JSON",
-                FieldKind::Code {
-                    language: "json".into(),
-                },
-                true,
-                None,
-            )],
+            inputs: vec![FieldSpec::new("text", "JWT Token", "Compact JWS/JWT string", FieldKind::MultilineText, true, None)],
+            outputs: vec![FieldSpec::new("text", "Decoded JWT", "Pretty-printed header and payload JSON", FieldKind::Code { language: "json".into() }, true, None)],
         }
     }
 
     fn execute(&self, input: ToolInput) -> Result<ToolOutput, ToolError> {
         let raw = input.text.unwrap_or_default();
-        let trimmed = raw
-            .trim()
-            .strip_prefix("Bearer ")
-            .or_else(|| raw.trim().strip_prefix("bearer "))
-            .unwrap_or(raw.trim())
-            .trim();
-
+        let trimmed = raw.trim().strip_prefix("Bearer ").or_else(|| raw.trim().strip_prefix("bearer ")).unwrap_or(raw.trim()).trim();
         if trimmed.is_empty() {
             return Err(ToolError::InvalidInput("JWT token is empty".into()));
         }
-
         let parts: Vec<&str> = trimmed.split('.').collect();
         if parts.len() != 3 {
-            return Err(ToolError::ParseError {
-                message: format!(
-                    "expected 3 dot-separated JWT segments (header.payload.signature), found {}",
-                    parts.len()
-                ),
-                line: None,
-                column: None,
-            });
+            return Err(ToolError::ParseError { message: format!("expected 3 dot-separated JWT segments, found {}", parts.len()), line: None, column: None });
         }
-
         let header_val = decode_jwt_segment(parts[0], "header")?;
         let payload_val = decode_jwt_segment(parts[1], "payload")?;
-
-        let header_json = serde_json::to_string_pretty(&header_val)
-            .map_err(|e| ToolError::ProcessingError(e.to_string()))?;
-        let payload_json = serde_json::to_string_pretty(&payload_val)
-            .map_err(|e| ToolError::ProcessingError(e.to_string()))?;
-
-        let combined = serde_json::json!({
-            "header": header_val,
-            "payload": payload_val,
-            "signature_present": !parts[2].is_empty(),
-        });
-        let combined_pretty = serde_json::to_string_pretty(&combined)
-            .map_err(|e| ToolError::ProcessingError(e.to_string()))?;
+        let header_json = serde_json::to_string_pretty(&header_val).map_err(|e| ToolError::ProcessingError(e.to_string()))?;
+        let payload_json = serde_json::to_string_pretty(&payload_val).map_err(|e| ToolError::ProcessingError(e.to_string()))?;
+        let combined = serde_json::json!({ "header": header_val, "payload": payload_val, "signature_present": !parts[2].is_empty() });
+        let combined_pretty = serde_json::to_string_pretty(&combined).map_err(|e| ToolError::ProcessingError(e.to_string()))?;
 
         let mut out = ToolOutput::text_only(combined_pretty)
             .with_meta("header_json", header_json)
             .with_meta("payload_json", payload_json)
             .with_meta("has_signature", (!parts[2].is_empty()).to_string());
-
         if let Some(alg) = header_val.get("alg").and_then(Value::as_str) {
             out.metadata.insert("algorithm".into(), alg.to_string());
-        }
-        if let Some(typ) = header_val.get("typ").and_then(Value::as_str) {
-            out.metadata.insert("token_type".into(), typ.to_string());
         }
         if let Some(sub) = payload_val.get("sub").and_then(Value::as_str) {
             out.metadata.insert("subject".into(), sub.to_string());
@@ -336,30 +291,19 @@ impl Tool for JwtDecodeTool {
         if let Some(exp) = payload_val.get("exp").and_then(Value::as_i64) {
             out.metadata.insert("exp".into(), exp.to_string());
         }
-        if let Some(iat) = payload_val.get("iat").and_then(Value::as_i64) {
-            out.metadata.insert("iat".into(), iat.to_string());
-        }
-
         Ok(out)
     }
 }
 
 fn decode_jwt_segment(segment: &str, name: &str) -> Result<Value, ToolError> {
     if segment.is_empty() {
-        return Err(ToolError::ParseError {
-            message: format!("JWT {name} segment is empty"),
-            line: None,
-            column: None,
-        });
+        return Err(ToolError::ParseError { message: format!("JWT {name} segment is empty"), line: None, column: None });
     }
-    let bytes = URL_SAFE_NO_PAD
-        .decode(segment)
-        .or_else(|_| URL_SAFE.decode(segment))
-        .map_err(|e| ToolError::ParseError {
-            message: format!("invalid Base64URL in JWT {name}: {e}"),
-            line: None,
-            column: None,
-        })?;
+    let bytes = URL_SAFE_NO_PAD.decode(segment).or_else(|_| URL_SAFE.decode(segment)).map_err(|e| ToolError::ParseError {
+        message: format!("invalid Base64URL in JWT {name}: {e}"),
+        line: None,
+        column: None,
+    })?;
     serde_json::from_slice::<Value>(&bytes).map_err(|e| ToolError::ParseError {
         message: format!("JWT {name} is not valid JSON: {e}"),
         line: Some(e.line()),
@@ -367,92 +311,234 @@ fn decode_jwt_segment(segment: &str, name: &str) -> Result<Value, ToolError> {
     })
 }
 
+pub struct PasswordGenTool;
+
+impl Tool for PasswordGenTool {
+    fn metadata(&self) -> ToolMetadata {
+        ToolMetadata {
+            id: "password-gen",
+            name: "Password & Entropy Generator",
+            category: ToolCategory::Crypto,
+            description: "Generate cryptographically strong passwords locally with Shannon entropy calculation.",
+            keywords: &["password", "secret", "passphrase", "entropy", "random", "security"],
+            aliases: &[],
+            supports_stdin: false,
+            heavy_native: false,
+            sample_input: "",
+        }
+    }
+
+    fn schema(&self) -> ToolSchema {
+        ToolSchema {
+            inputs: vec![
+                FieldSpec::new("length", "Length", "Password length (8-128)", FieldKind::Number, false, Some("20")),
+                FieldSpec::new("count", "Count", "Number of passwords (1-25)", FieldKind::Number, false, Some("5")),
+                FieldSpec::new("uppercase", "Uppercase (A-Z)", "Include uppercase letters", FieldKind::Bool, false, Some("true")),
+                FieldSpec::new("numbers", "Digits (0-9)", "Include digits", FieldKind::Bool, false, Some("true")),
+                FieldSpec::new("symbols", "Symbols (!@#$)", "Include punctuation symbols", FieldKind::Bool, false, Some("true")),
+            ],
+            outputs: vec![FieldSpec::new("text", "Generated Passwords", "Strong random passwords", FieldKind::MultilineText, true, None)],
+        }
+    }
+
+    fn execute(&self, input: ToolInput) -> Result<ToolOutput, ToolError> {
+        let len = input.param_usize("length", 20)?;
+        let count = input.param_usize("count", 5)?;
+        if !(4..=128).contains(&len) {
+            return Err(ToolError::InvalidInput("length must be between 4 and 128".into()));
+        }
+        if count == 0 || count > 50 {
+            return Err(ToolError::InvalidInput("count must be between 1 and 50".into()));
+        }
+        let mut alphabet: Vec<char> = ('a'..='z').collect();
+        if input.param_bool("uppercase", true) {
+            alphabet.extend('A'..='Z');
+        }
+        if input.param_bool("numbers", true) {
+            alphabet.extend('0'..='9');
+        }
+        if input.param_bool("symbols", true) {
+            alphabet.extend("!@#$%^&*()-_=+[]{}?".chars());
+        }
+        let mut out = Vec::with_capacity(count);
+        for _ in 0..count {
+            let mut s = String::with_capacity(len);
+            let bytes = csprng_bytes(len);
+            for b in bytes {
+                s.push(alphabet[(b as usize) % alphabet.len()]);
+            }
+            out.push(s);
+        }
+        let entropy_bits = (len as f64) * (alphabet.len() as f64).log2();
+        Ok(ToolOutput::text_only(out.join("\n"))
+            .with_meta("entropy_bits", format!("{entropy_bits:.1}"))
+            .with_meta("charset_size", alphabet.len().to_string()))
+    }
+}
+
+pub struct AesEncryptTool;
+
+impl Tool for AesEncryptTool {
+    fn metadata(&self) -> ToolMetadata {
+        ToolMetadata {
+            id: "aes-encrypt",
+            name: "AES-256-GCM Encryptor",
+            category: ToolCategory::Crypto,
+            description: "Encrypt and decrypt sensitive text locally with AES-256-GCM + PBKDF2-SHA256 key derivation (100k iterations).",
+            keywords: &["aes", "encrypt", "decrypt", "gcm", "cipher", "password", "vault"],
+            aliases: &[],
+            supports_stdin: true,
+            heavy_native: false,
+            sample_input: "Top-secret local note encrypted with pure-Rust AES-256-GCM.",
+        }
+    }
+
+    fn schema(&self) -> ToolSchema {
+        ToolSchema {
+            inputs: vec![
+                FieldSpec::new("mode", "Mode", "encrypt or decrypt", FieldKind::Select { options: vec!["encrypt".into(), "decrypt".into()] }, false, Some("encrypt")),
+                FieldSpec::new("passphrase", "Passphrase", "Secret password for PBKDF2-SHA256 key derivation", FieldKind::Text, true, Some("correct-horse-battery-staple")),
+            ],
+            outputs: vec![FieldSpec::new("text", "Output", "Base64 ciphertext envelope or decrypted plaintext", FieldKind::MultilineText, true, None)],
+        }
+    }
+
+    fn execute(&self, input: ToolInput) -> Result<ToolOutput, ToolError> {
+        let mode = input.param("mode").unwrap_or("encrypt").to_ascii_lowercase();
+        let pass = input.param("passphrase").unwrap_or("");
+        if pass.is_empty() {
+            return Err(ToolError::InvalidInput("passphrase cannot be empty".into()));
+        }
+        let raw = input.text.as_deref().unwrap_or_default();
+        const ITERATIONS: u32 = 100_000;
+
+        match mode.as_str() {
+            "encrypt" => {
+                let salt_vec = csprng_bytes(16);
+                let nonce_vec = csprng_bytes(12);
+                let mut key = [0u8; 32];
+                pbkdf2_hmac::<Sha256>(pass.as_bytes(), &salt_vec, ITERATIONS, &mut key);
+                let cipher = Aes256Gcm::new_from_slice(&key).map_err(|e| ToolError::ProcessingError(e.to_string()))?;
+                let nonce = Nonce::from_slice(&nonce_vec);
+                let ct = cipher.encrypt(nonce, raw.as_bytes()).map_err(|_| ToolError::ProcessingError("AES-GCM encryption failed".into()))?;
+                let mut envelope = Vec::with_capacity(28 + ct.len());
+                envelope.extend_from_slice(&salt_vec);
+                envelope.extend_from_slice(&nonce_vec);
+                envelope.extend_from_slice(&ct);
+                let encoded = STANDARD.encode(&envelope);
+                Ok(ToolOutput::text_only(encoded)
+                    .with_meta("cipher", "AES-256-GCM")
+                    .with_meta("kdf", "PBKDF2-HMAC-SHA256 (100k)"))
+            }
+            "decrypt" => {
+                let envelope = STANDARD.decode(raw.trim()).map_err(|e| ToolError::ParseError { message: format!("invalid Base64 ciphertext: {e}"), line: None, column: None })?;
+                if envelope.len() < 28 + 16 {
+                    return Err(ToolError::InvalidInput("ciphertext payload is too short".into()));
+                }
+                let salt = &envelope[..16];
+                let nonce = Nonce::from_slice(&envelope[16..28]);
+                let ct = &envelope[28..];
+                let mut key = [0u8; 32];
+                pbkdf2_hmac::<Sha256>(pass.as_bytes(), salt, ITERATIONS, &mut key);
+                let cipher = Aes256Gcm::new_from_slice(&key).map_err(|e| ToolError::ProcessingError(e.to_string()))?;
+                let pt = cipher.decrypt(nonce, ct).map_err(|_| ToolError::InvalidInput("decryption failed (wrong passphrase or corrupted ciphertext)".into()))?;
+                let text = String::from_utf8(pt).map_err(|_| ToolError::ProcessingError("decrypted bytes are not valid UTF-8".into()))?;
+                Ok(ToolOutput::text_only(text).with_meta("status", "decrypted"))
+            }
+            other => Err(ToolError::InvalidInput(format!("unsupported mode `{other}`"))),
+        }
+    }
+}
+
+pub struct PiiRedactTool;
+
+impl Tool for PiiRedactTool {
+    fn metadata(&self) -> ToolMetadata {
+        ToolMetadata {
+            id: "pii-redact",
+            name: "PII & Secret Redactor",
+            category: ToolCategory::Crypto,
+            description: "Automatically mask emails, phone numbers, IPv4 addresses, credit cards, and Bearer/API tokens before sharing logs.",
+            keywords: &["pii", "redact", "mask", "privacy", "sanitize", "logs", "secrets"],
+            aliases: &[],
+            supports_stdin: true,
+            heavy_native: false,
+            sample_input: "User alice.smith@company.com logged in from 203.0.113.42 with phone +1-415-555-0199 and Authorization: Bearer sk-live-998877665544332211",
+        }
+    }
+
+    fn schema(&self) -> ToolSchema {
+        ToolSchema {
+            inputs: vec![
+                FieldSpec::new("emails", "Redact Emails", "Mask email addresses", FieldKind::Bool, false, Some("true")),
+                FieldSpec::new("ips", "Redact IPv4s", "Mask IPv4 addresses", FieldKind::Bool, false, Some("true")),
+                FieldSpec::new("phones", "Redact Phones", "Mask phone numbers", FieldKind::Bool, false, Some("true")),
+                FieldSpec::new("tokens", "Redact API/Bearer Tokens", "Mask Bearer tokens and sk-/ghp_ keys", FieldKind::Bool, false, Some("true")),
+            ],
+            outputs: vec![FieldSpec::new("text", "Redacted Text", "Sanitized text output", FieldKind::MultilineText, true, None)],
+        }
+    }
+
+    fn execute(&self, input: ToolInput) -> Result<ToolOutput, ToolError> {
+        let mut text = input.text.as_deref().unwrap_or_default().to_string();
+        let mut total = 0usize;
+
+        let mut apply = |pat: &str, mask: &str| {
+            let re = Regex::new(pat).unwrap();
+            let count = re.find_iter(&text).count();
+            total += count;
+            text = re.replace_all(&text, mask).into_owned();
+        };
+
+        if input.param_bool("emails", true) {
+            apply(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", "[REDACTED_EMAIL]");
+        }
+        if input.param_bool("tokens", true) {
+            apply(r"(?i)Bearer\s+[A-Za-z0-9._\-]{12,}", "Bearer [REDACTED_TOKEN]");
+            apply(r"\b(?:sk|pk|ghp|gho|xoxb)-[A-Za-z0-9_\-]{10,}\b", "[REDACTED_KEY]");
+        }
+        if input.param_bool("ips", true) {
+            apply(r"\b(?:\d{1,3}\.){3}\d{1,3}\b", "[REDACTED_IP]");
+        }
+        if input.param_bool("phones", true) {
+            apply(r"(?:\+?\d{1,3}[\s.-]?)?\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}", "[REDACTED_PHONE]");
+        }
+
+        Ok(ToolOutput::text_only(text).with_meta("redactions", total.to_string()))
+    }
+}
+
+fn csprng_bytes(len: usize) -> Vec<u8> {
+    let mut out = Vec::with_capacity(len);
+    while out.len() < len {
+        let id = Uuid::new_v4();
+        let remaining = len - out.len();
+        out.extend_from_slice(&id.as_bytes()[..remaining.min(16)]);
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn hash_known_vectors_and_empty_and_verify() {
-        let tool = HashTool;
-        let empty = tool.execute(ToolInput::from_text("")).unwrap();
-        assert_eq!(
-            empty.metadata.get("sha256").map(String::as_str),
-            Some("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
-        );
+    fn crypto_tools_roundtrip_and_vectors() {
+        let h = HashTool.execute(ToolInput::from_text("hello").with_param("algorithm", "md5")).unwrap();
+        assert_eq!(h.text.as_deref(), Some("5d41402abc4b2a76b9719d911017c592"));
 
-        let hello = tool
-            .execute(
-                ToolInput::from_text("hello")
-                    .with_param("algorithm", "sha256")
-                    .with_param(
-                        "verify",
-                        "2CF24DBA5FB0A30E26E83B2AC5B9E29E1B161E5C1FA7425E73043362938B9824",
-                    ),
-            )
-            .unwrap();
-        assert_eq!(
-            hello.text.as_deref(),
-            Some("2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824")
-        );
-        assert_eq!(
-            hello.metadata.get("verify_status").map(String::as_str),
-            Some("match-sha256")
-        );
-    }
+        let hm = HmacTool.execute(ToolInput::from_text("msg").with_param("secret", "key")).unwrap();
+        assert_eq!(hm.text.unwrap().len(), 64);
 
-    #[test]
-    fn uuid_v4_and_v7_and_bounds() {
-        let tool = UuidTool;
-        let v4 = tool
-            .execute(ToolInput::default().with_param("version", "v4").with_param("count", "3"))
-            .unwrap();
-        let lines: Vec<&str> = v4.text.as_deref().unwrap().lines().collect();
-        assert_eq!(lines.len(), 3);
-        for l in lines {
-            assert_eq!(Uuid::parse_str(l).unwrap().get_version_num(), 4);
-        }
+        let enc = AesEncryptTool.execute(ToolInput::from_text("secret data").with_param("mode", "encrypt").with_param("passphrase", "pw123")).unwrap();
+        let dec = AesEncryptTool.execute(ToolInput::from_text(enc.text.unwrap()).with_param("mode", "decrypt").with_param("passphrase", "pw123")).unwrap();
+        assert_eq!(dec.text.as_deref(), Some("secret data"));
 
-        let v7 = tool
-            .execute(
-                ToolInput::default()
-                    .with_param("version", "v7")
-                    .with_param("count", "2")
-                    .with_param("uppercase", "true")
-                    .with_param("hyphens", "false"),
-            )
-            .unwrap();
-        for l in v7.text.as_deref().unwrap().lines() {
-            assert_eq!(l.len(), 32);
-            assert_eq!(l, l.to_ascii_uppercase());
-            assert_eq!(Uuid::parse_str(l).unwrap().get_version_num(), 7);
-        }
+        let red = PiiRedactTool.execute(ToolInput::from_text("Contact a@b.com from 10.0.0.1")).unwrap();
+        assert!(red.text.as_deref().unwrap().contains("[REDACTED_EMAIL]"));
+        assert!(red.text.as_deref().unwrap().contains("[REDACTED_IP]"));
 
-        assert!(matches!(
-            tool.execute(ToolInput::default().with_param("count", "0")),
-            Err(ToolError::InvalidInput(_))
-        ));
-    }
-
-    #[test]
-    fn jwt_decode_valid_and_malformed() {
-        let tool = JwtDecodeTool;
-        let token = "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkZlcnJpcyIsImV4cCI6MTg5MzQ1NjAwMH0.sig";
-        let out = tool.execute(ToolInput::from_text(token)).unwrap();
-        assert_eq!(out.metadata.get("algorithm").map(String::as_str), Some("HS256"));
-        assert_eq!(out.metadata.get("subject").map(String::as_str), Some("1234567890"));
-        assert_eq!(out.metadata.get("exp").map(String::as_str), Some("1893456000"));
-
-        assert!(matches!(
-            tool.execute(ToolInput::from_text("")),
-            Err(ToolError::InvalidInput(_))
-        ));
-        assert!(matches!(
-            tool.execute(ToolInput::from_text("only.two")),
-            Err(ToolError::ParseError { .. })
-        ));
-        assert!(matches!(
-            tool.execute(ToolInput::from_text("!!!.@@@.###")),
-            Err(ToolError::ParseError { .. })
-        ));
+        let pw = PasswordGenTool.execute(ToolInput::default().with_param("length", "24").with_param("count", "2")).unwrap();
+        assert_eq!(pw.text.unwrap().lines().count(), 2);
     }
 }

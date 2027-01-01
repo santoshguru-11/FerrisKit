@@ -49,7 +49,7 @@ impl AppState {
             sidebar_collapsed: RwSignal::new(false),
             mobile_menu_open: RwSignal::new(false),
             palette_open: RwSignal::new(false),
-            status_text: RwSignal::new("Ready · 11 pure-Rust tools registered".into()),
+            status_text: RwSignal::new("Ready · 62 pure-Rust tools across 12 categories".into()),
             status_ok: RwSignal::new(true),
             toast: RwSignal::new(None),
             is_tauri: is_tauri_desktop(),
@@ -59,7 +59,7 @@ impl AppState {
     pub fn open_home(&self) {
         self.route.set(AppRoute::Home);
         self.mobile_menu_open.set(false);
-        self.set_status("Ready · 11 pure-Rust tools registered", true);
+        self.set_status("Ready · 62 pure-Rust tools across 12 categories", true);
     }
 
     pub fn open_tool(&self, tool_id: &str) {
