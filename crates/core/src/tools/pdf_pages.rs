@@ -5,12 +5,12 @@ use crate::tools::pdf_forms::flatten_annotations;
 use crate::tools::pdf_util::*;
 use lopdf::{dictionary, Document, Object, ObjectId};
 
-fn selected_pages(input: &ToolInput, pages: &[ObjectId]) -> Result<Vec<ObjectId>, ToolError> {
+pub(super) fn selected_pages(input: &ToolInput, pages: &[ObjectId]) -> Result<Vec<ObjectId>, ToolError> {
     let spec = input.param("pages").filter(|s| !s.trim().is_empty()).unwrap_or("all");
     Ok(parse_page_ranges(spec, pages.len() as u32)?.into_iter().map(|n| pages[n as usize - 1]).collect())
 }
 
-fn pages_field() -> FieldSpec {
+pub(super) fn pages_field() -> FieldSpec {
     text_field("pages", "Pages", "`all`, `odd`, `even`, or ranges like `1-3, 5`", Some("all"))
 }
 

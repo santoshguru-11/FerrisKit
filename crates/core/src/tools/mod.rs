@@ -5,7 +5,10 @@ pub mod business;
 pub mod business_ext;
 pub mod calc_ext;
 pub mod calculators;
+pub mod code_format;
 pub mod crypto;
+pub mod css_gen;
+pub mod csv_ext;
 pub mod data;
 pub mod data_ext;
 pub mod design;
@@ -13,15 +16,18 @@ pub mod design_tools;
 pub mod dev_data_ext;
 pub mod dev_tools;
 pub mod developer;
+pub mod everyday;
 pub mod file_tools;
 pub mod files;
 pub mod images;
 pub mod images_edit;
 pub mod images_ext;
+pub mod images_more;
 pub mod pdf;
 pub mod pdf_content;
 pub mod pdf_ext;
 pub mod pdf_forms;
+pub mod pdf_more;
 pub mod pdf_pages;
 pub mod pdf_util;
 pub mod security_ext;
@@ -29,14 +35,15 @@ pub mod security_tools;
 pub mod social;
 pub mod social_ext;
 pub mod text;
+pub mod text_dev;
 pub mod text_ext;
 
 use crate::tool::Tool;
 
-/// Registers all 197 pure-Rust FerrisKit tools across all 12 categories in display order.
+/// Registers all 254 pure-Rust FerrisKit tools across all 12 categories in display order.
 pub fn builtin_tools() -> Vec<Box<dyn Tool>> {
     vec![
-        // 1. Data & Spreadsheets (24)
+        // 1. Data & Spreadsheets (28)
         Box::new(data::DataConvertTool),
         Box::new(data::CsvJsonTool),
         Box::new(data::JsonQueryTool),
@@ -61,7 +68,11 @@ pub fn builtin_tools() -> Vec<Box<dyn Tool>> {
         Box::new(data_ext::JsonSchemaGenTool),
         Box::new(data_ext::MockDataTool),
         Box::new(data_ext::XlsxToCsvTool),
-        // 2. Developer (21)
+        Box::new(csv_ext::CsvColumnsTool),
+        Box::new(csv_ext::CsvStatsTool),
+        Box::new(csv_ext::CsvFormatTool),
+        Box::new(csv_ext::CsvChartTool),
+        // 2. Developer (32)
         Box::new(developer::RegexTestTool),
         Box::new(developer::CronExplainTool),
         Box::new(developer::SqlFormatTool),
@@ -83,7 +94,18 @@ pub fn builtin_tools() -> Vec<Box<dyn Tool>> {
         Box::new(dev_tools::CidrSplitTool),
         Box::new(dev_tools::UserAgentTool),
         Box::new(dev_tools::DockerToComposeTool),
-        // 3. Text & Writing (19)
+        Box::new(code_format::CodeFormatTool),
+        Box::new(text_dev::RegexSplitTool),
+        Box::new(text_dev::RegexLibraryTool),
+        Box::new(text_dev::GithubUrlTool),
+        Box::new(text_dev::IpConvertTool),
+        Box::new(text_dev::QueryStringTool),
+        Box::new(text_dev::CommitMessageTool),
+        Box::new(text_dev::BranchNameTool),
+        Box::new(text_dev::GitCommandsTool),
+        Box::new(text_dev::HttpHeaderInfoTool),
+        Box::new(text_dev::AsciiTableTool),
+        // 3. Text & Writing (21)
         Box::new(text::MarkdownPreviewTool),
         Box::new(text::TextDiffTool),
         Box::new(text::WordCountTool),
@@ -103,6 +125,8 @@ pub fn builtin_tools() -> Vec<Box<dyn Tool>> {
         Box::new(text_ext::NatoAlphabetTool),
         Box::new(text_ext::LetterFrequencyTool),
         Box::new(text_ext::DuplicateWordsTool),
+        Box::new(text_dev::RepeatedPhrasesTool),
+        Box::new(text_dev::ShowWhitespaceTool),
         // 4. Crypto & Security (19)
         Box::new(crypto::HashTool),
         Box::new(crypto::HmacTool),
@@ -123,7 +147,7 @@ pub fn builtin_tools() -> Vec<Box<dyn Tool>> {
         Box::new(security_tools::HashIdentifyTool),
         Box::new(security_tools::LuhnCheckTool),
         Box::new(security_tools::FileEncryptTool),
-        // 5. Images (20)
+        // 5. Images (29)
         Box::new(images::ImageConvertTool),
         Box::new(images::ImageTransformTool),
         Box::new(images::ImageFilterTool),
@@ -144,7 +168,16 @@ pub fn builtin_tools() -> Vec<Box<dyn Tool>> {
         Box::new(images_edit::ImageCompareTool),
         Box::new(images_edit::GifMakerTool),
         Box::new(images_edit::GifFramesTool),
-        // 6. PDF & Documents (23)
+        Box::new(images_more::EraseBackgroundTool),
+        Box::new(images_more::ImageMockupTool),
+        Box::new(images_more::MemeGenTool),
+        Box::new(images_more::SocialImageTool),
+        Box::new(images_more::ImageBatchTool),
+        Box::new(images_more::ExifViewTool),
+        Box::new(images_more::PixelArtTool),
+        Box::new(images_more::ImageAsciiTool),
+        Box::new(images_more::TextFaviconTool),
+        // 6. PDF & Documents (27)
         Box::new(pdf::PdfMergeTool),
         Box::new(pdf::PdfSplitTool),
         Box::new(pdf::PdfInfoTool),
@@ -168,7 +201,11 @@ pub fn builtin_tools() -> Vec<Box<dyn Tool>> {
         Box::new(pdf_forms::PdfFillTool),
         Box::new(pdf_forms::PdfFlattenTool),
         Box::new(pdf_pages::TextToPdfTool),
-        // 7. Design & Color (15)
+        Box::new(pdf_more::PdfDeleteBlankTool),
+        Box::new(pdf_more::PdfMarginsTool),
+        Box::new(pdf_more::PdfReportTool),
+        Box::new(pdf_more::PdfCompareTool),
+        // 7. Design & Color (26)
         Box::new(design::ColorConvertTool),
         Box::new(design::WcagContrastTool),
         Box::new(design::PaletteGenTool),
@@ -184,7 +221,18 @@ pub fn builtin_tools() -> Vec<Box<dyn Tool>> {
         Box::new(design_tools::ColorBlindnessTool),
         Box::new(design_tools::SvgOptimizeTool),
         Box::new(design_tools::SvgToPngTool),
-        // 8. Calculators & Units (20)
+        Box::new(css_gen::TextShadowTool),
+        Box::new(css_gen::NeumorphismTool),
+        Box::new(css_gen::CssButtonTool),
+        Box::new(css_gen::CssPatternTool),
+        Box::new(css_gen::MeshGradientTool),
+        Box::new(css_gen::SvgBlobTool),
+        Box::new(css_gen::NoiseTextureTool),
+        Box::new(css_gen::CssGridTool),
+        Box::new(css_gen::SpacingScaleTool),
+        Box::new(css_gen::RandomColorTool),
+        Box::new(css_gen::SvgInspectTool),
+        // 8. Calculators & Units (29)
         Box::new(calculators::UnitConvertTool),
         Box::new(calculators::TimestampConvertTool),
         Box::new(calculators::NumberBaseTool),
@@ -205,6 +253,15 @@ pub fn builtin_tools() -> Vec<Box<dyn Tool>> {
         Box::new(calc_ext::GpaCalcTool),
         Box::new(calc_ext::RatioCalcTool),
         Box::new(calc_ext::QuadraticSolverTool),
+        Box::new(everyday::UnitPriceTool),
+        Box::new(everyday::ElectricityCostTool),
+        Box::new(everyday::FuelCostTool),
+        Box::new(everyday::PaceCalcTool),
+        Box::new(everyday::WeightedAverageTool),
+        Box::new(everyday::CalorieCalcTool),
+        Box::new(everyday::ScreenDpiTool),
+        Box::new(everyday::RandomPickTool),
+        Box::new(everyday::DateInfoTool),
         // 9. Files & Archives (10)
         Box::new(files::GzipCodecTool),
         Box::new(files::ZipInspectTool),
@@ -216,7 +273,7 @@ pub fn builtin_tools() -> Vec<Box<dyn Tool>> {
         Box::new(file_tools::TextEncodingTool),
         Box::new(file_tools::MimeLookupTool),
         Box::new(file_tools::DuplicateFilesTool),
-        // 10. Business & Finance (13)
+        // 10. Business & Finance (19)
         Box::new(business::MarginCalcTool),
         Box::new(business::LoanCalcTool),
         Box::new(business::InvoiceGenTool),
@@ -230,7 +287,13 @@ pub fn builtin_tools() -> Vec<Box<dyn Tool>> {
         Box::new(business_ext::NpvIrrTool),
         Box::new(business_ext::SalaryConvertTool),
         Box::new(business_ext::BarcodeTool),
-        // 11. Social & Marketing (11)
+        Box::new(everyday::AdMetricsTool),
+        Box::new(everyday::CommissionCalcTool),
+        Box::new(everyday::FreelanceRateTool),
+        Box::new(everyday::TimesheetTool),
+        Box::new(everyday::ExpenseReportTool),
+        Box::new(everyday::InflationCalcTool),
+        // 11. Social & Marketing (12)
         Box::new(social::QrCodeTool),
         Box::new(social::UtmBuilderTool),
         Box::new(social::MetaTagsTool),
@@ -242,6 +305,7 @@ pub fn builtin_tools() -> Vec<Box<dyn Tool>> {
         Box::new(social_ext::SitemapXmlTool),
         Box::new(social_ext::SchemaMarkupTool),
         Box::new(social_ext::SerpPreviewTool),
+        Box::new(text_dev::CaptionFormatTool),
         // 12. Audio & Media (2)
         Box::new(audio::WavSynthTool),
         Box::new(audio::WavInspectTool),
@@ -254,9 +318,9 @@ mod tests {
     use std::collections::BTreeSet;
 
     #[test]
-    fn registry_registers_all_197_tools_across_12_categories_with_unique_ids() {
+    fn registry_registers_all_254_tools_across_12_categories_with_unique_ids() {
         let reg = ToolRegistry::new();
-        assert_eq!(reg.all().len(), 197);
+        assert_eq!(reg.all().len(), 254);
         let mut ids = BTreeSet::new();
         for t in reg.all() {
             let m = t.metadata();

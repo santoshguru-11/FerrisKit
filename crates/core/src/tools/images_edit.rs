@@ -2,7 +2,7 @@ use crate::tool::{
     FieldKind, FieldSpec, FilePayload, Tool, ToolAlias, ToolCategory, ToolError, ToolInput, ToolMetadata,
     ToolOutput, ToolSchema,
 };
-use crate::tools::images::{encode_image, image_accept};
+use crate::tools::images::{encode_image, load_image, image_accept};
 use ab_glyph::{point, Font, FontRef, PxScale, ScaleFont};
 use image::codecs::gif::{GifDecoder, GifEncoder, Repeat};
 use image::imageops::{self, FilterType};
@@ -27,19 +27,19 @@ fn stem(name: &str) -> &str {
     name.rsplit_once('.').map(|(s, _)| s).unwrap_or(name)
 }
 
-fn decode(file: &FilePayload) -> Result<DynamicImage, ToolError> {
+pub(super) fn decode(file: &FilePayload) -> Result<DynamicImage, ToolError> {
     if file.bytes.is_empty() {
         return Err(err(format!("image `{}` is empty", file.name)));
     }
-    image::load_from_memory(&file.bytes).map_err(|e| ToolError::ProcessingError(format!("failed to decode `{}`: {e}", file.name)))
+    load_image(&file.bytes).map_err(|e| ToolError::ProcessingError(format!("failed to decode `{}`: {e}", file.name)))
 }
 
-fn first_image(input: &ToolInput) -> Result<(&FilePayload, DynamicImage), ToolError> {
+pub(super) fn first_image(input: &ToolInput) -> Result<(&FilePayload, DynamicImage), ToolError> {
     let file = input.files.first().ok_or_else(|| err("provide an input image file"))?;
     Ok((file, decode(file)?))
 }
 
-fn new_canvas(w: u64, h: u64, fill: Rgba<u8>) -> Result<RgbaImage, ToolError> {
+pub(super) fn new_canvas(w: u64, h: u64, fill: Rgba<u8>) -> Result<RgbaImage, ToolError> {
     if w == 0 || h == 0 || w > 65_535 || h > 65_535 || w * h > MAX_CANVAS_PIXELS {
         return Err(err(format!("output would be {w}x{h} px, which is outside the supported size")));
     }
@@ -65,16 +65,16 @@ fn parse_color(raw: &str) -> Result<Rgba<u8>, ToolError> {
     }
 }
 
-fn color_param(input: &ToolInput, key: &str, default: &str) -> Result<Rgba<u8>, ToolError> {
+pub(super) fn color_param(input: &ToolInput, key: &str, default: &str) -> Result<Rgba<u8>, ToolError> {
     parse_color(input.param(key).filter(|v| !v.trim().is_empty()).unwrap_or(default))
 }
 
-fn png_payload(img: RgbaImage, name: String) -> Result<FilePayload, ToolError> {
+pub(super) fn png_payload(img: RgbaImage, name: String) -> Result<FilePayload, ToolError> {
     let bytes = encode_image(&DynamicImage::ImageRgba8(img), "png", 90)?;
     Ok(FilePayload { name, mime: "image/png".into(), bytes })
 }
 
-fn flatten_onto(img: &DynamicImage, background: Rgba<u8>) -> DynamicImage {
+pub(super) fn flatten_onto(img: &DynamicImage, background: Rgba<u8>) -> DynamicImage {
     if !img.color().has_alpha() {
         return img.clone();
     }
@@ -83,11 +83,11 @@ fn flatten_onto(img: &DynamicImage, background: Rgba<u8>) -> DynamicImage {
     DynamicImage::ImageRgba8(base)
 }
 
-fn image_field(label: &str, desc: &str) -> FieldSpec {
+pub(super) fn image_field(label: &str, desc: &str) -> FieldSpec {
     FieldSpec::new("files", label, desc, FieldKind::File { accept: image_accept() }, true, None)
 }
 
-fn images_field(label: &str, desc: &str) -> FieldSpec {
+pub(super) fn images_field(label: &str, desc: &str) -> FieldSpec {
     FieldSpec::new("files", label, desc, FieldKind::FileList { accept: image_accept() }, true, None)
 }
 
@@ -236,8 +236,28 @@ impl Tool for ImageCompressTool {
     }
 }
 
+/// Thickens a shape by `radius` on every side, with smooth edges.
+pub(super) fn grow(shape: &[f32], w: usize, radius: f32) -> Vec<f32> {
+    // Distance to the nearest ink in the same column, from a pass down and a pass up.
+    let mut column: Vec<f32> = shape.iter().map(|c| if *c >= 0.5 { 0.0 } else { f32::INFINITY }).collect();
+    for i in w..column.len() {
+        column[i] = column[i].min(column[i - w] + 1.0);
+    }
+    for i in (0..column.len().saturating_sub(w)).rev() {
+        column[i] = column[i].min(column[i + w] + 1.0);
+    }
+    let reach = radius.ceil() as usize;
+    (0..shape.len())
+        .map(|i| {
+            let (row, x) = (i / w * w, i % w);
+            let near = (x.saturating_sub(reach)..=(x + reach).min(w - 1)).map(|k| (k as f32 - x as f32).powi(2) + column[row + k].powi(2)).fold(f32::INFINITY, f32::min);
+            (radius + 0.5 - near.sqrt()).clamp(0.0, 1.0).max(shape[i])
+        })
+        .collect()
+}
+
 /// Renders text (multi-line) onto a tight transparent canvas.
-fn render_text(text: &str, size: f32, fill: Rgba<u8>, outline: Option<Rgba<u8>>) -> Result<RgbaImage, ToolError> {
+pub(super) fn render_text(text: &str, size: f32, fill: Rgba<u8>, outline: Option<Rgba<u8>>) -> Result<RgbaImage, ToolError> {
     // ponytail: one embedded Latin/Greek/Cyrillic font; add a font upload field if other scripts are needed.
     let font = FontRef::try_from_slice(epaint_default_fonts::UBUNTU_LIGHT).map_err(failed)?;
     let scaled = font.as_scaled(PxScale::from(size));
@@ -277,25 +297,15 @@ fn render_text(text: &str, size: f32, fill: Rgba<u8>, outline: Option<Rgba<u8>>)
             });
         }
     }
-    let mut paint = |color: Rgba<u8>, dx: i32, dy: i32| {
-        for y in 0..h {
-            for x in 0..w {
-                let c = coverage[(y * w + x) as usize];
-                let (tx, ty) = (x + dx, y + dy);
-                if c > 0.0 && (0..w).contains(&tx) && (0..h).contains(&ty) {
-                    let src = Rgba([color[0], color[1], color[2], (color[3] as f32 * c).round() as u8]);
-                    image::Pixel::blend(canvas.get_pixel_mut(tx as u32, ty as u32), &src);
-                }
-            }
+    let mut paint = |color: Rgba<u8>, coverage: &[f32]| {
+        for (p, c) in canvas.pixels_mut().zip(coverage).filter(|(_, c)| **c > 0.0) {
+            image::Pixel::blend(p, &Rgba([color[0], color[1], color[2], (color[3] as f32 * c).round() as u8]));
         }
     };
     if let Some(edge) = outline {
-        let r = pad as i32;
-        for (dx, dy) in [(-r, 0), (r, 0), (0, -r), (0, r), (-r, -r), (r, -r), (-r, r), (r, r)] {
-            paint(edge, dx, dy);
-        }
+        paint(edge, &grow(&coverage, w as usize, pad));
     }
-    paint(fill, 0, 0);
+    paint(fill, &coverage);
     Ok(canvas)
 }
 
@@ -450,7 +460,7 @@ impl Tool for ImageFrameTool {
 }
 
 /// Fades alpha to zero outside a rounded rectangle, anti-aliased over one pixel.
-fn round_corners(img: &mut RgbaImage, radius: f64) {
+pub(super) fn round_corners(img: &mut RgbaImage, radius: f64) {
     if radius <= 0.0 {
         return;
     }
@@ -1033,6 +1043,15 @@ mod tests {
         assert_eq!((frames.files.len(), frames.metadata["duration_ms"].as_str()), (2, "400"));
         assert_eq!(decode(&frames.files[1]).unwrap().to_rgba8().get_pixel(8, 8).0, BLUE);
         assert!(run(&GifFramesTool, vec![solid(4, 4, RED)], &[]).is_err());
+    }
+
+    #[test]
+    fn outline_has_no_gaps() {
+        // One dot grows into a solid disc.
+        let mut dot = vec![0.0; 21 * 21];
+        dot[10 * 21 + 10] = 1.0;
+        let disc = grow(&dot, 21, 8.0);
+        assert!(disc.iter().enumerate().all(|(i, c)| { let d = ((i % 21) as f32 - 10.0).hypot((i / 21) as f32 - 10.0); if d <= 7.5 { *c == 1.0 } else { d < 8.5 || *c == 0.0 } }));
     }
 
     #[test]

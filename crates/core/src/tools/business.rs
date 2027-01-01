@@ -111,13 +111,18 @@ impl Tool for InvoiceGenTool {
     fn metadata(&self) -> ToolMetadata {
         ToolMetadata {
             id: "invoice-gen",
-            name: "Invoice, Receipt & Quote Builder",
+            name: "Invoice & Business Document Builder",
             category: ToolCategory::Business,
-            description: "Generate clean, printable HTML invoices, receipts, and quotes with line items (`Description, Qty, Unit Price`), tax %, and discount locally.",
-            keywords: &["invoice", "receipt", "quote", "billing", "business", "html"],
+            description: "Generate printable invoices, receipts, quotes, purchase orders, credit notes, and packing slips from line items (`Description, Qty, Unit Price`), with tax and discount.",
+            keywords: &["invoice", "receipt", "quote", "billing", "business", "html", "purchase order", "credit note", "packing slip", "proforma", "bill"],
             aliases: &[
                 ToolAlias { id: "receipt-gen", description: "Generate a printable HTML receipt", preset_params: &[("doc", "receipt"), ("invoice_no", "REC-001")] },
                 ToolAlias { id: "quote-gen", description: "Generate a printable HTML quote", preset_params: &[("doc", "quote"), ("invoice_no", "QUO-001")] },
+                ToolAlias { id: "proforma-invoice", description: "Generate a printable proforma invoice", preset_params: &[("doc", "proforma"), ("invoice_no", "PRO-001")] },
+                ToolAlias { id: "bill-gen", description: "Generate a printable bill", preset_params: &[("doc", "bill"), ("invoice_no", "BILL-001")] },
+                ToolAlias { id: "credit-note", description: "Generate a printable credit note", preset_params: &[("doc", "credit-note"), ("invoice_no", "CN-001")] },
+                ToolAlias { id: "purchase-order", description: "Generate a printable purchase order", preset_params: &[("doc", "purchase-order"), ("invoice_no", "PO-001")] },
+                ToolAlias { id: "packing-slip", description: "Generate a printable packing slip without prices", preset_params: &[("doc", "packing-slip"), ("invoice_no", "PS-001")] },
             ],
             supports_stdin: true,
             heavy_native: false,
@@ -128,10 +133,10 @@ impl Tool for InvoiceGenTool {
     fn schema(&self) -> ToolSchema {
         ToolSchema {
             inputs: vec![
-                FieldSpec::new("doc", "Document", "Type of document", FieldKind::Select { options: vec!["invoice".into(), "receipt".into(), "quote".into()] }, false, Some("invoice")),
+                FieldSpec::new("doc", "Document", "Type of document", FieldKind::Select { options: ["invoice", "receipt", "quote", "proforma", "bill", "credit-note", "purchase-order", "packing-slip"].map(String::from).to_vec() }, false, Some("invoice")),
                 FieldSpec::new("from", "From (Sender)", "Your business or name", FieldKind::Text, false, Some("FerrisKit Studio")),
                 FieldSpec::new("to", "Bill To (Client)", "Client name", FieldKind::Text, false, Some("Acme Corp")),
-                FieldSpec::new("invoice_no", "Document #", "Invoice, receipt, or quote number", FieldKind::Text, false, Some("INV-2027-001")),
+                FieldSpec::new("invoice_no", "Document #", "Number printed on the document", FieldKind::Text, false, Some("INV-2027-001")),
                 FieldSpec::new("discount_pct", "Discount %", "Taken off the subtotal before tax", FieldKind::Number, false, Some("0")),
                 FieldSpec::new("tax_pct", "Tax %", "Sales tax / VAT percentage", FieldKind::Number, false, Some("10")),
                 FieldSpec::new("currency", "Currency Symbol", "e.g. $, €, £, ₹", FieldKind::Text, false, Some("$")),
@@ -153,9 +158,16 @@ impl Tool for InvoiceGenTool {
             "invoice" => ("Invoice", "Bill To", "Total Due"),
             "receipt" => ("Receipt", "Received From", "Total Paid"),
             "quote" => ("Quote", "Prepared For", "Quoted Total"),
+            "proforma" => ("Proforma Invoice", "Bill To", "Total"),
+            "bill" => ("Bill", "Bill To", "Total Due"),
+            "credit-note" => ("Credit Note", "Credit To", "Total Credit"),
+            "purchase-order" => ("Purchase Order", "Supplier", "Order Total"),
+            "packing-slip" => ("Packing Slip", "Ship To", "Items"),
             other => return Err(ToolError::InvalidInput(format!("unsupported document `{other}`"))),
         };
         let heading = title.to_uppercase();
+        // A packing slip travels with the goods, so it leaves prices out.
+        let prices = title != "Packing Slip";
         let cur = escape_html(input.param("currency").unwrap_or("$"));
 
         let mut rows_html = String::new();
@@ -163,11 +175,17 @@ impl Tool for InvoiceGenTool {
         let mut item_count = 0usize;
         for line in input.text.as_deref().unwrap_or_default().lines().map(str::trim).filter(|l| !l.is_empty()) {
             let parts: Vec<&str> = line.split(',').map(str::trim).collect();
-            if parts.len() < 3 {
-                return Err(ToolError::ParseError { message: format!("line `{line}` must follow `Description, Qty, UnitPrice`"), line: None, column: None });
+            if parts.len() < if prices { 3 } else { 2 } {
+                return Err(ToolError::ParseError { message: format!("line `{line}` must follow `Description, Qty{}`", if prices { ", UnitPrice" } else { "" }), line: None, column: None });
             }
             let desc = escape_html(parts[0]);
             let qty: f64 = parts[1].parse().map_err(|_| ToolError::InvalidInput(format!("invalid qty `{}`", parts[1])))?;
+            if !prices {
+                subtotal += qty;
+                item_count += 1;
+                rows_html.push_str(&format!("<tr><td style=\"padding:8px;border-bottom:1px solid #e7e5e4;\">{desc}</td><td style=\"padding:8px;border-bottom:1px solid #e7e5e4;text-align:right;\">{qty}</td></tr>"));
+                continue;
+            }
             let price: f64 = parts[2].parse().map_err(|_| ToolError::InvalidInput(format!("invalid price `{}`", parts[2])))?;
             let line_total = qty * price;
             subtotal += line_total;
@@ -185,6 +203,12 @@ impl Tool for InvoiceGenTool {
             Default::default()
         };
 
+        let money_heads = if prices { "<th style=\"padding:8px;text-align:right;\">Rate</th><th style=\"padding:8px;text-align:right;\">Amount</th>" } else { "" };
+        let totals = if prices {
+            format!("<div>Subtotal: <strong>{cur}{subtotal:.2}</strong></div>{discount_html}<div>Tax ({tax_pct:.1}%): <strong>{cur}{tax:.2}</strong></div><div style=\"font-size:16px;margin-top:4px;color:#ea580c;\">{total_label}: <strong>{cur}{total:.2}</strong></div>")
+        } else {
+            format!("<div>Total quantity: <strong>{subtotal}</strong></div>")
+        };
         let html = format!(
             "<div style=\"background:#ffffff;color:#1c1917;padding:20px;border-radius:12px;border:1px solid #d6d3d1;font-family:sans-serif;font-size:13px;\">\
              <div style=\"display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:16px;\">\
@@ -192,15 +216,16 @@ impl Tool for InvoiceGenTool {
                <div style=\"text-align:right;\"><div style=\"font-weight:700;color:#ea580c;\">{heading}</div><div style=\"font-family:monospace;\">{inv_no}</div></div>\
              </div>\
              <table style=\"width:100%;border-collapse:collapse;margin-bottom:14px;\">\
-               <thead><tr style=\"background:#f5f5f4;\"><th style=\"padding:8px;text-align:left;\">Item</th><th style=\"padding:8px;text-align:right;\">Qty</th><th style=\"padding:8px;text-align:right;\">Rate</th><th style=\"padding:8px;text-align:right;\">Amount</th></tr></thead>\
+               <thead><tr style=\"background:#f5f5f4;\"><th style=\"padding:8px;text-align:left;\">Item</th><th style=\"padding:8px;text-align:right;\">Qty</th>{money_heads}</tr></thead>\
                <tbody>{rows_html}</tbody>\
              </table>\
              <div style=\"text-align:right;line-height:1.8;\">\
-               <div>Subtotal: <strong>{cur}{subtotal:.2}</strong></div>\
-               {discount_html}<div>Tax ({tax_pct:.1}%): <strong>{cur}{tax:.2}</strong></div>\
-               <div style=\"font-size:16px;margin-top:4px;color:#ea580c;\">{total_label}: <strong>{cur}{total:.2}</strong></div>\
+               {totals}\
              </div></div>"
         );
+        if !prices {
+            return Ok(ToolOutput::text_only(format!("{title} {inv_no} ({item_count} items)\nTotal quantity: {subtotal}")).with_html(html).with_meta("total_quantity", subtotal.to_string()));
+        }
         let summary = format!("{title} {inv_no} ({item_count} items)\nSubtotal: {cur}{subtotal:.2}{discount_text}\nTax ({tax_pct:.1}%): {cur}{tax:.2}\nTotal: {cur}{total:.2}");
         Ok(ToolOutput::text_only(summary)
             .with_html(html)
@@ -233,5 +258,11 @@ mod tests {
         assert!(quote.html.unwrap().contains("QUOTE"));
         has("receipt-gen", "Mug, 1, 5", &[], &["Receipt REC-001"]);
         bad("invoice-gen", "Dev, 2, 100", &[("discount_pct", "101")]);
+        has("purchase-order", "Bolts, 10, 0.5", &[], &["Purchase Order PO-001", "$5.00"]);
+        has("credit-note", "Mug, 1, 5", &[], &["Credit Note CN-001"]);
+        let slip = call("packing-slip", "Bolts, 10, 99\nNuts, 5", &[]).unwrap();
+        assert!(slip.text.unwrap().contains("Total quantity: 15"));
+        let html = slip.html.unwrap();
+        assert!(html.contains("Nuts") && !html.contains("99") && !html.contains("Amount"));
     }
 }

@@ -53,7 +53,7 @@ impl Tool for ImagesToPdfTool {
             if f.bytes.is_empty() {
                 return Err(ToolError::InvalidInput(format!("image `{}` is empty", f.name)));
             }
-            let img = image::load_from_memory(&f.bytes)
+            let img = super::images::load_image(&f.bytes)
                 .map_err(|e| ToolError::ProcessingError(format!("failed decoding `{}`: {e}", f.name)))?;
             let (iw, ih) = img.dimensions();
             let rgb = img.to_rgb8();

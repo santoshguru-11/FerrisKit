@@ -36,6 +36,7 @@ x509-parser = "0.16"
 hex = "0.4"
 uuid = { version = "1", features = ["v4", "v7", "js"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp", "tiff"] }
+kamadak-exif = "0.6"
 ab_glyph = "0.2"
 epaint_default_fonts = "0.38"
 lopdf = { version = "0.48", default-features = false, features = ["wasm_js"] }

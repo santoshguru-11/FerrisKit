@@ -141,7 +141,7 @@ pub fn group(digits: &str) -> String {
 
 /// Aligned `label : value` lines.
 pub fn report(rows: &[(&str, String)]) -> String {
-    let width = rows.iter().map(|(label, _)| label.chars().count()).max().unwrap_or(0);
+    let width = rows.iter().map(|(label, _)| label.chars().count()).max().unwrap_or(0).min(60);
     rows.iter().map(|(label, value)| format!("{label:<width$} : {value}")).collect::<Vec<_>>().join("\n")
 }
 
