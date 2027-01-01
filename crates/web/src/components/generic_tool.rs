@@ -33,6 +33,8 @@ pub fn GenericToolWorkspace(tool_id: String, state: AppState) -> impl IntoView {
     let needs_file = schema.inputs.iter().any(|f| {
         f.required && matches!(f.kind, FieldKind::File { .. } | FieldKind::FileList { .. })
     });
+    // Too slow to repeat on every keystroke, so these wait for a click too.
+    let on_demand = needs_file || matches!(meta.id, "rsa-keygen" | "password-hash" | "csr-gen");
     let file_field = schema
         .inputs
         .iter()
@@ -63,7 +65,7 @@ pub fn GenericToolWorkspace(tool_id: String, state: AppState) -> impl IntoView {
     let tid_sync = tool_id.clone();
     let live_result = Memo::new(move |_| {
         let _ = nonce.get();
-        if needs_file {
+        if on_demand {
             return async_out.get();
         }
         let mut req = ToolInput::default();
@@ -92,7 +94,8 @@ pub fn GenericToolWorkspace(tool_id: String, state: AppState) -> impl IntoView {
             state.set_status(summary, true);
         }
         Some(Err(ref e)) => state.set_status(e.clone(), false),
-        None => state.set_status(format!("Upload file(s) to run {tool_name_status}"), true),
+        None if needs_file => state.set_status(format!("Upload file(s) to run {tool_name_status}"), true),
+        None => state.set_status(format!("Click Run Tool to run {tool_name_status}"), true),
     });
 
     let tid_async = tool_id.clone();
@@ -112,6 +115,8 @@ pub fn GenericToolWorkspace(tool_id: String, state: AppState) -> impl IntoView {
         req.files = current_files;
         let tid = tid_async.clone();
         wasm_bindgen_futures::spawn_local(async move {
+            // Lets the browser draw the busy button before the work blocks the page.
+            crate::runtime::sleep(30).await;
             let res = execute_tool_smart(&tid, req, heavy_native).await;
             async_out.set(Some(res));
             busy.set(false);
@@ -382,6 +387,19 @@ pub fn GenericToolWorkspace(tool_id: String, state: AppState) -> impl IntoView {
                 }
             })}
 
+            {(on_demand && !needs_file).then(|| {
+                let run = trigger_async.clone();
+                view! {
+                    <button
+                        class="px-4 py-2 rounded-lg bg-orange-600 hover:bg-orange-700 text-white text-xs font-semibold disabled:opacity-50"
+                        disabled=move || busy.get()
+                        on:click=move |_| run()
+                    >
+                        {move || if busy.get() { "Working..." } else { "Run Tool" }}
+                    </button>
+                }
+            })}
+
             // Split-Pane Text Input + Output / Preview
             <div class=if show_text_input { "grid grid-cols-1 lg:grid-cols-2 gap-4" } else { "space-y-4" }>
                 {if show_text_input {
@@ -461,7 +479,7 @@ pub fn GenericToolWorkspace(tool_id: String, state: AppState) -> impl IntoView {
                                                 <div class="px-3.5 py-2.5 border-b border-stone-200 dark:border-stone-800 flex items-center justify-between text-xs">
                                                     <span class="font-semibold">"Output"</span>
                                                     <div class="flex items-center gap-2">
-                                                        {if !needs_file {
+                                                        {if !on_demand {
                                                             Some(view! {
                                                                 <button
                                                                     class="px-2 py-0.5 rounded border border-stone-200 dark:border-stone-700 hover:border-orange-500"
@@ -510,7 +528,7 @@ pub fn GenericToolWorkspace(tool_id: String, state: AppState) -> impl IntoView {
                         }.into_any(),
                         None => view! {
                             <div class="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#1E1D1A] p-6 text-center text-xs text-stone-500">
-                                "Select input file(s) and click Run Tool to process locally."
+                                {if needs_file { "Select input file(s) and click Run Tool to process locally." } else { "Click Run Tool. Everything happens on your device." }}
                             </div>
                         }.into_any(),
                     }}

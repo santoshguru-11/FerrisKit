@@ -178,7 +178,7 @@ fn password_strength(input: &ToolInput) -> Result<ToolOutput, ToolError> {
 
 tool! {
     RsaKeygenTool, Crypto, "rsa-keygen", "RSA Key Pair Generator",
-    "Generate an RSA key pair as PEM files, with the public key also in SSH format. Larger keys can take a minute in a browser; for SSH logins, Ed25519 is faster and smaller.",
+    "Generate an RSA key pair as PEM files, with the public key also in SSH format. Larger keys can take several seconds; for SSH logins, Ed25519 is faster and smaller.",
     keywords: ["rsa", "key", "keypair", "pem", "pkcs8", "pkcs1", "ssh", "public", "private"],
     aliases: [],
     sample: "",

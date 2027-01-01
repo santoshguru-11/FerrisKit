@@ -311,12 +311,7 @@ impl AppState {
         let toast_sig = self.toast;
         let expected = text;
         wasm_bindgen_futures::spawn_local(async move {
-            let promise = js_sys::Promise::new(&mut |resolve, _| {
-                if let Some(win) = web_sys::window() {
-                    let _ = win.set_timeout_with_callback_and_timeout_and_arguments_0(&resolve, 2200);
-                }
-            });
-            let _ = wasm_bindgen_futures::JsFuture::from(promise).await;
+            crate::runtime::sleep(2200).await;
             if toast_sig.get_untracked().as_deref() == Some(expected.as_str()) {
                 toast_sig.set(None);
             }

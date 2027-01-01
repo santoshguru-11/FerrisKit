@@ -15,6 +15,16 @@ pub fn is_tauri_desktop() -> bool {
         .unwrap_or(false)
 }
 
+/// Waits without blocking the page.
+pub async fn sleep(ms: i32) {
+    let promise = js_sys::Promise::new(&mut |resolve, _| {
+        if let Some(win) = web_sys::window() {
+            let _ = win.set_timeout_with_callback_and_timeout_and_arguments_0(&resolve, ms);
+        }
+    });
+    let _ = JsFuture::from(promise).await;
+}
+
 /// Runs a tool synchronously inside browser WASM using `ferriskit-core`.
 pub fn execute_tool_wasm(tool_id: &str, input: ToolInput) -> Result<ToolOutput, ToolError> {
     let reg = ToolRegistry::new();
