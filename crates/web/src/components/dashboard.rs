@@ -1,7 +1,8 @@
+use crate::catalog::registry;
 use crate::components::sidebar::category_badge_classes;
-use crate::runtime::read_web_file;
+use crate::runtime::read_web_files;
 use crate::state::AppState;
-use ferriskit_core::{ToolCategory, ToolMetadata, ToolRegistry};
+use ferriskit_core::{ToolCategory, ToolMetadata};
 use leptos::prelude::*;
 use wasm_bindgen::JsCast;
 use web_sys::HtmlInputElement;
@@ -9,7 +10,7 @@ use web_sys::HtmlInputElement;
 #[component]
 pub fn DashboardView(state: AppState) -> impl IntoView {
     let filter = RwSignal::new(Option::<ToolCategory>::None);
-    let registry = ToolRegistry::new();
+    let registry = registry();
     let all_tools = registry.metadata_list();
     let total_count = all_tools.len();
 
@@ -29,14 +30,12 @@ pub fn DashboardView(state: AppState) -> impl IntoView {
                         }
                     }
                     wasm_bindgen_futures::spawn_local(async move {
-                        let mut loaded = Vec::new();
-                        for f in picked {
-                            if let Ok(p) = read_web_file(f).await {
-                                loaded.push(p);
-                            }
-                        }
+                        let (loaded, problem) = read_web_files(picked).await;
                         if !loaded.is_empty() {
                             state.route_dropped_files(loaded);
+                        }
+                        if let Some(problem) = problem {
+                            state.set_status(problem, false);
                         }
                     });
                 }
@@ -269,7 +268,7 @@ pub fn ToolCollectionView(
     ids: Signal<Vec<String>>,
     state: AppState,
 ) -> impl IntoView {
-    let all_tools = ToolRegistry::new().metadata_list();
+    let all_tools = registry().metadata_list();
     view! {
         <div class="space-y-4">
             <div class="flex items-center justify-between">

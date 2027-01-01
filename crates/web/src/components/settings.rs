@@ -1,5 +1,6 @@
+use crate::catalog::registry;
 use crate::state::AppState;
-use ferriskit_core::{ToolCategory, ToolRegistry};
+use ferriskit_core::{ToolCategory};
 use leptos::prelude::*;
 
 #[component]
@@ -13,7 +14,7 @@ pub fn SettingsView(state: AppState) -> impl IntoView {
         state.local_storage_bytes()
     });
 
-    let tool_count = ToolRegistry::new().all().len();
+    let tool_count = registry().all().len();
     let cat_count = ToolCategory::ALL.len();
 
     view! {

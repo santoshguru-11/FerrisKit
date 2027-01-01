@@ -5,60 +5,117 @@ edition.workspace = true
 license.workspace = true
 description = "Pure-Rust core utility engine for FerrisKit (native + wasm32)"
 
+[features]
+default = ["tools"]
+# Every tool and the crates they need. The web page turns this off and keeps only the shared types.
+tools = [
+    "dep:serde_yaml",
+    "dep:toml",
+    "dep:csv",
+    "dep:base64",
+    "dep:percent-encoding",
+    "dep:pulldown-cmark",
+    "dep:similar",
+    "dep:regex",
+    "dep:sha2",
+    "dep:sha1",
+    "dep:md-5",
+    "dep:hmac",
+    "dep:crc32fast",
+    "dep:aes-gcm",
+    "dep:pbkdf2",
+    "dep:ed25519-dalek",
+    "dep:x509-parser",
+    "dep:hex",
+    "dep:uuid",
+    "dep:image",
+    "dep:kamadak-exif",
+    "dep:lopdf",
+    "dep:ab_glyph",
+    "dep:epaint_default_fonts",
+    "dep:jiff",
+    "dep:calamine",
+    "dep:quick-xml",
+    "dep:json5",
+    "dep:jsonpath-rust",
+    "dep:htmd",
+    "dep:unicode-normalization",
+    "dep:unicode-segmentation",
+    "dep:argon2",
+    "dep:bcrypt",
+    "dep:bip39",
+    "dep:chacha20poly1305",
+    "dep:encoding_rs",
+    "dep:hkdf",
+    "dep:mime_guess",
+    "dep:p256",
+    "dep:resvg",
+    "dep:rsa",
+    "dep:scrypt",
+    "dep:tar",
+    "dep:unicode_names2",
+    "dep:x509-cert",
+    "dep:zxcvbn",
+    "dep:flate2",
+    "dep:zip",
+    "dep:qrcode",
+    "dep:getrandom",
+]
+
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true
-serde_yaml.workspace = true
-toml.workspace = true
-csv.workspace = true
-base64.workspace = true
-percent-encoding.workspace = true
-pulldown-cmark.workspace = true
-similar.workspace = true
-regex.workspace = true
-sha2.workspace = true
-sha1.workspace = true
-md-5.workspace = true
-hmac.workspace = true
-crc32fast.workspace = true
-aes-gcm.workspace = true
-pbkdf2.workspace = true
-ed25519-dalek.workspace = true
-x509-parser.workspace = true
-hex.workspace = true
-uuid.workspace = true
-image.workspace = true
-kamadak-exif.workspace = true
-lopdf.workspace = true
-ab_glyph.workspace = true
-epaint_default_fonts.workspace = true
-jiff.workspace = true
-calamine.workspace = true
-quick-xml.workspace = true
-json5.workspace = true
-jsonpath-rust.workspace = true
-htmd.workspace = true
-unicode-normalization.workspace = true
-unicode-segmentation.workspace = true
-argon2.workspace = true
-bcrypt.workspace = true
-bip39.workspace = true
-chacha20poly1305.workspace = true
-encoding_rs.workspace = true
-hkdf.workspace = true
-mime_guess.workspace = true
-p256.workspace = true
-resvg.workspace = true
-rsa.workspace = true
-scrypt.workspace = true
-tar.workspace = true
-unicode_names2.workspace = true
-x509-cert.workspace = true
-zxcvbn.workspace = true
-flate2.workspace = true
-zip.workspace = true
-qrcode.workspace = true
+serde_yaml = { workspace = true, optional = true }
+toml = { workspace = true, optional = true }
+csv = { workspace = true, optional = true }
+base64 = { workspace = true, optional = true }
+percent-encoding = { workspace = true, optional = true }
+pulldown-cmark = { workspace = true, optional = true }
+similar = { workspace = true, optional = true }
+regex = { workspace = true, optional = true }
+sha2 = { workspace = true, optional = true }
+sha1 = { workspace = true, optional = true }
+md-5 = { workspace = true, optional = true }
+hmac = { workspace = true, optional = true }
+crc32fast = { workspace = true, optional = true }
+aes-gcm = { workspace = true, optional = true }
+pbkdf2 = { workspace = true, optional = true }
+ed25519-dalek = { workspace = true, optional = true }
+x509-parser = { workspace = true, optional = true }
+hex = { workspace = true, optional = true }
+uuid = { workspace = true, optional = true }
+image = { workspace = true, optional = true }
+kamadak-exif = { workspace = true, optional = true }
+lopdf = { workspace = true, optional = true }
+ab_glyph = { workspace = true, optional = true }
+epaint_default_fonts = { workspace = true, optional = true }
+jiff = { workspace = true, optional = true }
+calamine = { workspace = true, optional = true }
+quick-xml = { workspace = true, optional = true }
+json5 = { workspace = true, optional = true }
+jsonpath-rust = { workspace = true, optional = true }
+htmd = { workspace = true, optional = true }
+unicode-normalization = { workspace = true, optional = true }
+unicode-segmentation = { workspace = true, optional = true }
+argon2 = { workspace = true, optional = true }
+bcrypt = { workspace = true, optional = true }
+bip39 = { workspace = true, optional = true }
+chacha20poly1305 = { workspace = true, optional = true }
+encoding_rs = { workspace = true, optional = true }
+hkdf = { workspace = true, optional = true }
+mime_guess = { workspace = true, optional = true }
+p256 = { workspace = true, optional = true }
+resvg = { workspace = true, optional = true }
+rsa = { workspace = true, optional = true }
+scrypt = { workspace = true, optional = true }
+tar = { workspace = true, optional = true }
+unicode_names2 = { workspace = true, optional = true }
+x509-cert = { workspace = true, optional = true }
+zxcvbn = { workspace = true, optional = true }
+flate2 = { workspace = true, optional = true }
+zip = { workspace = true, optional = true }
+qrcode = { workspace = true, optional = true }
 thiserror.workspace = true
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-getrandom = { version = "0.2", features = ["js"] }
+getrandom = { version = "0.2", features = ["js"], optional = true }

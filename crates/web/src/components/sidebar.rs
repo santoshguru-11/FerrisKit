@@ -1,5 +1,6 @@
+use crate::catalog::registry;
 use crate::state::{AppRoute, AppState};
-use ferriskit_core::{ToolCategory, ToolRegistry};
+use ferriskit_core::{ToolCategory};
 use leptos::prelude::*;
 use std::collections::BTreeSet;
 
@@ -39,7 +40,7 @@ pub fn Sidebar(state: AppState) -> impl IntoView {
         });
     };
 
-    let registry = ToolRegistry::new();
+    let registry = registry();
     let total_tools = registry.all().len();
     let cat_groups: Vec<(ToolCategory, Vec<(&'static str, &'static str, bool)>)> = ToolCategory::ALL
         .iter()

@@ -1,8 +1,9 @@
+use crate::catalog::registry;
 use crate::runtime::{
-    copy_to_clipboard, download_file, execute_tool_smart, execute_tool_wasm, read_web_file,
+    copy_to_clipboard, download_file, execute_tool_smart, live_tool_when, read_web_files,
 };
 use crate::state::AppState;
-use ferriskit_core::{FieldKind, ToolInput, ToolOutput, ToolRegistry};
+use ferriskit_core::{FieldKind, ToolInput, ToolOutput};
 use leptos::prelude::*;
 use std::collections::BTreeMap;
 use wasm_bindgen::JsCast;
@@ -10,7 +11,7 @@ use web_sys::HtmlInputElement;
 
 #[component]
 pub fn GenericToolWorkspace(tool_id: String, state: AppState) -> impl IntoView {
-    let reg = ToolRegistry::new();
+    let reg = registry();
     let Some(tool) = reg.get(&tool_id) else {
         return view! {
             <div class="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#1E1D1A] p-6 text-sm text-stone-500">
@@ -62,11 +63,10 @@ pub fn GenericToolWorkspace(tool_id: String, state: AppState) -> impl IntoView {
     let async_out = RwSignal::new(Option::<Result<ToolOutput, String>>::None);
     let busy = RwSignal::new(false);
 
-    let tid_sync = tool_id.clone();
-    let live_result = Memo::new(move |_| {
+    let live_out = live_tool_when(&tool_id, move || {
         let _ = nonce.get();
         if on_demand {
-            return async_out.get();
+            return None;
         }
         let mut req = ToolInput::default();
         if show_text_input {
@@ -74,11 +74,12 @@ pub fn GenericToolWorkspace(tool_id: String, state: AppState) -> impl IntoView {
         }
         req.params = params.get();
         req.files = files.get();
-        Some(execute_tool_wasm(&tid_sync, req).map_err(|e| e.to_string()))
+        Some(req)
     });
+    let live_result = move || if on_demand { async_out.get() } else { live_out.get() };
 
     let tool_name_status = meta.name;
-    Effect::new(move |_| match live_result.get() {
+    Effect::new(move |_| match live_result() {
         Some(Ok(ref out)) => {
             let summary = if out.metadata.is_empty() {
                 format!("{tool_name_status} ready")
@@ -95,6 +96,7 @@ pub fn GenericToolWorkspace(tool_id: String, state: AppState) -> impl IntoView {
         }
         Some(Err(ref e)) => state.set_status(e.clone(), false),
         None if needs_file => state.set_status(format!("Upload file(s) to run {tool_name_status}"), true),
+        None if !on_demand => state.set_status("Loading tools...", true),
         None => state.set_status(format!("Click Run Tool to run {tool_name_status}"), true),
     });
 
@@ -115,8 +117,6 @@ pub fn GenericToolWorkspace(tool_id: String, state: AppState) -> impl IntoView {
         req.files = current_files;
         let tid = tid_async.clone();
         wasm_bindgen_futures::spawn_local(async move {
-            // Lets the browser draw the busy button before the work blocks the page.
-            crate::runtime::sleep(30).await;
             let res = execute_tool_smart(&tid, req, heavy_native).await;
             async_out.set(Some(res));
             busy.set(false);
@@ -328,11 +328,11 @@ pub fn GenericToolWorkspace(tool_id: String, state: AppState) -> impl IntoView {
                                 }
                             }
                             wasm_bindgen_futures::spawn_local(async move {
-                                let mut loaded = Vec::new();
-                                for f in picked {
-                                    if let Ok(p) = read_web_file(f).await {
-                                        loaded.push(p);
-                                    }
+                                busy.set(true);
+                                let (loaded, problem) = read_web_files(picked).await;
+                                busy.set(false);
+                                if let Some(problem) = problem {
+                                    state.set_status(problem, false);
                                 }
                                 if is_multi {
                                     files.update(|v| v.extend(loaded));
@@ -432,7 +432,7 @@ pub fn GenericToolWorkspace(tool_id: String, state: AppState) -> impl IntoView {
 
                 // Output Column
                 <div class="space-y-4">
-                    {move || match live_result.get() {
+                    {move || match live_result() {
                         Some(Ok(out)) => {
                             let html_preview = out.html.clone();
                             let out_files = out.files.clone();
@@ -528,7 +528,7 @@ pub fn GenericToolWorkspace(tool_id: String, state: AppState) -> impl IntoView {
                         }.into_any(),
                         None => view! {
                             <div class="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#1E1D1A] p-6 text-center text-xs text-stone-500">
-                                {if needs_file { "Select input file(s) and click Run Tool to process locally." } else { "Click Run Tool. Everything happens on your device." }}
+                                {if !on_demand { "Loading tools..." } else if needs_file { "Select input file(s) and click Run Tool to process locally." } else { "Click Run Tool. Everything happens on your device." }}
                             </div>
                         }.into_any(),
                     }}

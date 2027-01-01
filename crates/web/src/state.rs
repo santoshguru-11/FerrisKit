@@ -1,5 +1,6 @@
+use crate::catalog::registry;
 use crate::runtime::is_tauri_desktop;
-use ferriskit_core::{FilePayload, ToolRegistry};
+use ferriskit_core::{FilePayload};
 use leptos::prelude::*;
 use serde::{de::DeserializeOwned, Serialize};
 
@@ -46,7 +47,7 @@ impl AppState {
 
         apply_dark_class(initial_dark);
 
-        let tool_count = ToolRegistry::new().all().len();
+        let tool_count = registry().all().len();
         Self {
             route: RwSignal::new(AppRoute::Home),
             favorites: RwSignal::new(initial_favs),
@@ -70,7 +71,7 @@ impl AppState {
     pub fn open_home(&self) {
         self.route.set(AppRoute::Home);
         self.mobile_menu_open.set(false);
-        let n = ToolRegistry::new().all().len();
+        let n = registry().all().len();
         self.set_status(format!("Ready · {n} pure-Rust tools across 12 categories"), true);
     }
 
