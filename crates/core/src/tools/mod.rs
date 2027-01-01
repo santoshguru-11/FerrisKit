@@ -27,6 +27,7 @@ pub mod pdf;
 pub mod pdf_content;
 pub mod pdf_ext;
 pub mod pdf_forms;
+pub mod pdf_more;
 pub mod pdf_pages;
 pub mod pdf_util;
 pub mod security_ext;
@@ -200,6 +201,10 @@ pub fn builtin_tools() -> Vec<Box<dyn Tool>> {
         Box::new(pdf_forms::PdfFillTool),
         Box::new(pdf_forms::PdfFlattenTool),
         Box::new(pdf_pages::TextToPdfTool),
+        Box::new(pdf_more::PdfDeleteBlankTool),
+        Box::new(pdf_more::PdfMarginsTool),
+        Box::new(pdf_more::PdfReportTool),
+        Box::new(pdf_more::PdfCompareTool),
         // 7. Design & Color (15)
         Box::new(design::ColorConvertTool),
         Box::new(design::WcagContrastTool),
@@ -315,7 +320,7 @@ mod tests {
     #[test]
     fn registry_registers_all_197_tools_across_12_categories_with_unique_ids() {
         let reg = ToolRegistry::new();
-        assert_eq!(reg.all().len(), 250);
+        assert_eq!(reg.all().len(), 254);
         let mut ids = BTreeSet::new();
         for t in reg.all() {
             let m = t.metadata();

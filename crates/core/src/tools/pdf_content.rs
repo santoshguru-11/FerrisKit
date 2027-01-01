@@ -400,7 +400,7 @@ fn decode_samples(doc: &Document, stream: &Stream) -> Option<DynamicImage> {
 }
 
 /// Ids of image XObjects, separating real pictures from transparency masks.
-fn picture_ids(doc: &Document) -> Vec<ObjectId> {
+pub(super) fn picture_ids(doc: &Document) -> Vec<ObjectId> {
     let images: Vec<(ObjectId, &Stream)> = doc
         .objects
         .iter()
@@ -559,7 +559,7 @@ fn recompress(doc: &Document, stream: &Stream, quality: u8, max_side: u32) -> Op
 // ---------------------------------------------------------------------------
 
 /// Calls `visit` for every dictionary in an object, without following references.
-fn each_dict<'a>(obj: &'a Object, visit: &mut impl FnMut(&'a Dictionary)) {
+pub(super) fn each_dict<'a>(obj: &'a Object, visit: &mut impl FnMut(&'a Dictionary)) {
     match obj {
         Object::Array(items) => items.iter().for_each(|o| each_dict(o, visit)),
         Object::Dictionary(d) | Object::Stream(Stream { dict: d, .. }) => {

@@ -622,7 +622,8 @@ fn text_favicon(input: &ToolInput) -> Result<ToolOutput, ToolError> {
     let mut text = render_text(letters, 400.0, Rgba([ink[0], ink[1], ink[2], 255]), None)?;
     // The built-in font is thin, so thicken it to stay readable at 16 pixels.
     let alpha: Vec<f32> = text.pixels().map(|p| p[3] as f32 / 255.0).collect();
-    for (p, a) in text.pixels_mut().zip(grow(&alpha, text.width() as usize, 12.0)) {
+    let bold = grow(&alpha, text.width() as usize, 12.0);
+    for (p, a) in text.pixels_mut().zip(bold) {
         *p = Rgba([ink[0], ink[1], ink[2], (ink[3] as f32 * a).round() as u8]);
     }
     let text = DynamicImage::ImageRgba8(text);

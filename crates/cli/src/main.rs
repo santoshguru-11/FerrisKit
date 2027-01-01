@@ -1,6 +1,6 @@
 use anyhow::{anyhow, bail, Context, Result};
 use clap::{Arg, ArgAction, ArgMatches, Command};
-use ferriskit_core::{FieldKind, FilePayload, Tool, ToolInput, ToolRegistry};
+use ferriskit_core::{FieldKind, FieldSpec, FilePayload, Tool, ToolInput, ToolRegistry, ToolSchema};
 use std::fs;
 use std::io::{self, IsTerminal, Read, Write};
 use std::path::{Path, PathBuf};
@@ -44,9 +44,18 @@ fn build_cli(registry: &ToolRegistry) -> Command {
     cmd
 }
 
+/// The second text of a two-text tool. PDF margin tools also have a `right` field, but it is a number.
+fn is_second_text(field: &FieldSpec) -> bool {
+    field.name == "right" && matches!(field.kind, FieldKind::MultilineText | FieldKind::Code { .. })
+}
+
+fn takes_second_text(schema: &ToolSchema) -> bool {
+    schema.inputs.iter().any(is_second_text)
+}
+
 fn build_tool_subcommand(name: &'static str, about: &'static str, tool: &dyn Tool) -> Command {
     let schema = tool.schema();
-    let takes_second_file = schema.inputs.iter().any(|f| f.name == "right");
+    let takes_second_file = takes_second_text(&schema);
 
     let mut sub = Command::new(name)
         .about(about)
@@ -199,7 +208,7 @@ fn run_tool_command(registry: &ToolRegistry, sub_name: &str, matches: &ArgMatche
                     let is_explicit = matches.value_source(&field.name)
                         == Some(clap::parser::ValueSource::CommandLine);
                     // Never compare a real document with the sample shown in the web form.
-                    let is_sample = field.name == "right" && !is_explicit;
+                    let is_sample = is_second_text(field) && !is_explicit;
                     if !is_sample && (is_explicit || !input.params.contains_key(&field.name)) {
                         input.params.insert(field.name.clone(), val.clone());
                     }
@@ -225,7 +234,7 @@ fn run_tool_command(registry: &ToolRegistry, sub_name: &str, matches: &ArgMatche
     });
     let is_binary_tool = has_required_file || (has_optional_file && !paths.is_empty());
 
-    if schema.inputs.iter().any(|f| f.name == "right") {
+    if takes_second_text(&schema) {
         if let Some(text) = matches.get_one::<String>("text") {
             input.text = Some(text.clone());
         } else if let Some(first) = paths.first() {
@@ -447,6 +456,14 @@ mod tests {
             .try_get_matches_from(["fk", "json-to-yaml", "--sort-keys", "-t", r#"{"b":1,"a":2}"#])
             .expect("valid json-to-yaml invocation");
         assert_eq!(m.subcommand_name(), Some("json-to-yaml"));
+    }
+
+    #[test]
+    fn only_text_tools_take_a_second_text() {
+        let registry = ToolRegistry::new();
+        let taking: Vec<_> = registry.all().iter().filter(|t| takes_second_text(&t.schema())).map(|t| t.metadata().id).collect();
+        assert!(["text-diff", "csv-diff"].iter().all(|id| taking.contains(id)), "{taking:?}");
+        assert!(!taking.iter().any(|id| id.starts_with("pdf-")), "{taking:?}");
     }
 
     #[test]
