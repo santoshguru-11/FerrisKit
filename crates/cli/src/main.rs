@@ -45,8 +45,8 @@ fn build_cli(registry: &ToolRegistry) -> Command {
 }
 
 fn build_tool_subcommand(name: &'static str, about: &'static str, tool: &dyn Tool) -> Command {
-    let meta = tool.metadata();
     let schema = tool.schema();
+    let takes_second_file = schema.inputs.iter().any(|f| f.name == "right");
 
     let mut sub = Command::new(name)
         .about(about)
@@ -70,6 +70,7 @@ fn build_tool_subcommand(name: &'static str, about: &'static str, tool: &dyn Too
                 .short('t')
                 .long("text")
                 .value_name("TEXT")
+                .allow_hyphen_values(true)
                 .help("Inline text input (alternatively pipe via stdin or pass file paths)"),
         )
         .arg(
@@ -105,6 +106,7 @@ fn build_tool_subcommand(name: &'static str, about: &'static str, tool: &dyn Too
                 let mut a = Arg::new(id)
                     .long(flag_name)
                     .value_name("VALUE")
+                    .allow_negative_numbers(true)
                     .help(help);
                 if let Some(default) = field.default {
                     a = a.default_value(default);
@@ -116,12 +118,12 @@ fn build_tool_subcommand(name: &'static str, about: &'static str, tool: &dyn Too
     }
 
     // Add ergonomic secondary file input for diffing two files directly.
-    if meta.id == "text-diff" {
+    if takes_second_file {
         sub = sub.arg(
             Arg::new("right_file")
                 .long("right-file")
                 .value_name("PATH")
-                .help("Path to modified file for comparison"),
+                .help("Path to the second file (or pass it as the second positional file)"),
         );
     }
 
@@ -196,7 +198,9 @@ fn run_tool_command(registry: &ToolRegistry, sub_name: &str, matches: &ArgMatche
                 if let Some(val) = matches.get_one::<String>(&field.name) {
                     let is_explicit = matches.value_source(&field.name)
                         == Some(clap::parser::ValueSource::CommandLine);
-                    if is_explicit || !input.params.contains_key(&field.name) {
+                    // Never compare a real document with the sample shown in the web form.
+                    let is_sample = field.name == "right" && !is_explicit;
+                    if !is_sample && (is_explicit || !input.params.contains_key(&field.name)) {
                         input.params.insert(field.name.clone(), val.clone());
                     }
                 }
@@ -221,7 +225,7 @@ fn run_tool_command(registry: &ToolRegistry, sub_name: &str, matches: &ArgMatche
     });
     let is_binary_tool = has_required_file || (has_optional_file && !paths.is_empty());
 
-    if matches!(meta.id, "text-diff" | "json-diff" | "config-diff") {
+    if schema.inputs.iter().any(|f| f.name == "right") {
         if let Some(text) = matches.get_one::<String>("text") {
             input.text = Some(text.clone());
         } else if let Some(first) = paths.first() {

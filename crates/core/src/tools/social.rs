@@ -1,5 +1,5 @@
 use crate::tool::{
-    FieldKind, FieldSpec, FilePayload, Tool, ToolCategory, ToolError, ToolInput, ToolMetadata,
+    FieldKind, FieldSpec, FilePayload, Tool, ToolAlias, ToolCategory, ToolError, ToolInput, ToolMetadata,
     ToolOutput, ToolSchema,
 };
 use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
@@ -14,9 +14,12 @@ impl Tool for QrCodeTool {
             id: "qr-code",
             name: "QR Code SVG Generator",
             category: ToolCategory::Social,
-            description: "Generate sharp vector SVG QR codes offline for URLs, Wi-Fi credentials, or text with instant download.",
-            keywords: &["qr", "qrcode", "barcode", "svg", "link", "wifi", "share"],
-            aliases: &[],
+            description: "Generate sharp vector SVG QR codes offline for links, text, Wi-Fi networks, or contact cards, with instant download.",
+            keywords: &["qr", "qrcode", "barcode", "svg", "link", "wifi", "vcard", "contact", "share"],
+            aliases: &[
+                ToolAlias { id: "wifi-qr", description: "Make a QR code that joins a Wi-Fi network (the text is the network name)", preset_params: &[("kind", "wifi")] },
+                ToolAlias { id: "vcard-qr", description: "Make a QR code that saves a contact from `Name: ...` lines", preset_params: &[("kind", "vcard")] },
+            ],
             supports_stdin: true,
             heavy_native: false,
             sample_input: "https://santoshguru-11.github.io/FerrisKit/",
@@ -26,6 +29,9 @@ impl Tool for QrCodeTool {
     fn schema(&self) -> ToolSchema {
         ToolSchema {
             inputs: vec![
+                FieldSpec::new("kind", "Type", "`wifi`: the text is the network name. `vcard`: write lines such as `Name: Ana Silva`, with Phone, Email, Company, Title, Website, or Address", FieldKind::Select { options: vec!["text".into(), "wifi".into(), "vcard".into()] }, false, Some("text")),
+                FieldSpec::new("password", "Wi-Fi Password", "Leave blank for an open network", FieldKind::Text, false, None),
+                FieldSpec::new("security", "Wi-Fi Security", "WPA covers WPA2 and WPA3", FieldKind::Select { options: vec!["WPA".into(), "WEP".into()] }, false, Some("WPA")),
                 FieldSpec::new("size", "Min Size (px)", "Rendered SVG width/height", FieldKind::Number, false, Some("240")),
                 FieldSpec::new("dark", "Foreground Color", "QR module color", FieldKind::Color, false, Some("#1A1917")),
                 FieldSpec::new("light", "Background Color", "QR background color", FieldKind::Color, false, Some("#FFFFFF")),
@@ -39,6 +45,12 @@ impl Tool for QrCodeTool {
         if data.is_empty() {
             return Err(ToolError::InvalidInput("enter text or URL to encode as a QR code".into()));
         }
+        let data = match input.param("kind").unwrap_or("text") {
+            "text" => data.to_string(),
+            "wifi" => wifi_payload(data, input.param("password").unwrap_or(""), input.param("security").unwrap_or("WPA"))?,
+            "vcard" => vcard_payload(data)?,
+            other => return Err(ToolError::InvalidInput(format!("unsupported QR type `{other}`"))),
+        };
         let size = input.param_usize("size", 240)?.clamp(80, 1024) as u32;
         let dark = input.param("dark").unwrap_or("#1A1917");
         let light = input.param("light").unwrap_or("#FFFFFF");
@@ -56,6 +68,46 @@ impl Tool for QrCodeTool {
             .with_meta("bytes", data.len().to_string())
             .with_file(FilePayload { name: "ferriskit-qr.svg".into(), mime: "image/svg+xml".into(), bytes }))
     }
+}
+
+fn wifi_payload(name: &str, password: &str, security: &str) -> Result<String, ToolError> {
+    if name.len() > 32 || name.contains('\n') {
+        return Err(ToolError::InvalidInput("a Wi-Fi network name is one line of at most 32 bytes".into()));
+    }
+    if !["WPA", "WEP"].contains(&security) {
+        return Err(ToolError::InvalidInput(format!("unsupported Wi-Fi security `{security}`")));
+    }
+    let escape = |s: &str| s.chars().flat_map(|c| matches!(c, '\\' | ';' | ',' | ':' | '"').then_some('\\').into_iter().chain([c])).collect::<String>();
+    Ok(if password.is_empty() { format!("WIFI:T:nopass;S:{};;", escape(name)) } else { format!("WIFI:T:{security};S:{};P:{};;", escape(name), escape(password)) })
+}
+
+fn vcard_payload(text: &str) -> Result<String, ToolError> {
+    let escape = |s: &str| s.replace('\\', "\\\\").replace(',', "\\,").replace(';', "\\;");
+    let (mut named, mut lines) = (false, vec!["BEGIN:VCARD".to_string(), "VERSION:3.0".into()]);
+    for line in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
+        let bad = || ToolError::InvalidInput(format!("cannot read `{line}`; use Name, Phone, Email, Company, Title, Website, or Address, such as `Name: Ana Silva`"));
+        let (key, raw) = line.split_once(':').ok_or_else(bad)?;
+        let value = escape(raw.trim());
+        lines.push(match key.trim().to_lowercase().as_str() {
+            "name" => {
+                named = true;
+                let (first, last) = value.rsplit_once(' ').unwrap_or((&value, ""));
+                format!("N:{last};{first};;;\r\nFN:{value}")
+            }
+            "phone" => format!("TEL:{value}"),
+            "email" => format!("EMAIL:{value}"),
+            "company" => format!("ORG:{value}"),
+            "title" => format!("TITLE:{value}"),
+            "website" => format!("URL:{}", raw.trim()),
+            "address" => format!("ADR:;;{value};;;;"),
+            _ => return Err(bad()),
+        });
+    }
+    if !named {
+        return Err(ToolError::InvalidInput("a contact needs a line such as `Name: Ana Silva`".into()));
+    }
+    lines.push("END:VCARD".into());
+    Ok(lines.join("\r\n"))
 }
 
 pub struct UtmBuilderTool;
@@ -199,6 +251,18 @@ fn esc(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wifi_and_contact_qr_codes() {
+        assert_eq!(wifi_payload("Cafe;1", "a:b\\", "WPA").unwrap(), "WIFI:T:WPA;S:Cafe\\;1;P:a\\:b\\\\;;");
+        assert_eq!(wifi_payload("Open", "", "WPA").unwrap(), "WIFI:T:nopass;S:Open;;");
+        let card = vcard_payload("Name: Ana Maria Silva\nPhone: +351 1\nCompany: A, B\nWebsite: https://a.example").unwrap();
+        assert_eq!(card, "BEGIN:VCARD\r\nVERSION:3.0\r\nN:Silva;Ana Maria;;;\r\nFN:Ana Maria Silva\r\nTEL:+351 1\r\nORG:A\\, B\r\nURL:https://a.example\r\nEND:VCARD");
+        assert!(vcard_payload("Phone: 1").is_err() && wifi_payload(&"x".repeat(33), "", "WPA").is_err());
+        use crate::tools::util::testing::*;
+        has("wifi-qr", "Home", &[("password", "secret")], &["<svg"]);
+        bad("vcard-qr", "https://a.example", &[]);
+    }
 
     #[test]
     fn social_tools_qr_utm_meta() {

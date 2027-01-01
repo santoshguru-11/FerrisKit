@@ -1,5 +1,5 @@
 use crate::tool::{
-    FieldKind, FieldSpec, Tool, ToolCategory, ToolError, ToolInput, ToolMetadata, ToolOutput,
+    FieldKind, FieldSpec, Tool, ToolAlias, ToolCategory, ToolError, ToolInput, ToolMetadata, ToolOutput,
     ToolSchema,
 };
 use pulldown_cmark::{html, Options, Parser};
@@ -294,9 +294,9 @@ impl Tool for LineToolsTool {
             id: "line-tools",
             name: "Line Sorter & Deduplicator",
             category: ToolCategory::Text,
-            description: "Sort, deduplicate, reverse, trim, strip blanks, and number lines in any list or log file.",
-            keywords: &["lines", "sort", "unique", "dedupe", "deduplicate", "reverse", "list"],
-            aliases: &[],
+            description: "Sort, shuffle, deduplicate, reverse, trim, strip blanks, and number lines in any list or log file.",
+            keywords: &["lines", "sort", "unique", "dedupe", "deduplicate", "reverse", "list", "shuffle", "random"],
+            aliases: &[ToolAlias { id: "shuffle-lines", description: "Put lines in a random order, keeping duplicates", preset_params: &[("sort", "shuffle"), ("dedupe", "false")] }],
             supports_stdin: true,
             heavy_native: false,
             sample_input: "rust\nwasm\ntauri\nrust\ncli\nwasm\nleptos",
@@ -306,7 +306,7 @@ impl Tool for LineToolsTool {
     fn schema(&self) -> ToolSchema {
         ToolSchema {
             inputs: vec![
-                FieldSpec::new("sort", "Sort Order", "Keep order, A-Z, Z-A, or Reverse", FieldKind::Select { options: vec!["asc".into(), "desc".into(), "reverse".into(), "none".into()] }, false, Some("asc")),
+                FieldSpec::new("sort", "Sort Order", "Keep order, A-Z, Z-A, Reverse, or Shuffle", FieldKind::Select { options: vec!["asc".into(), "desc".into(), "reverse".into(), "shuffle".into(), "none".into()] }, false, Some("asc")),
                 FieldSpec::new("dedupe", "Remove Duplicates", "Keep only unique lines", FieldKind::Bool, false, Some("true")),
                 FieldSpec::new("trim", "Trim Whitespace", "Trim leading/trailing spaces on each line", FieldKind::Bool, false, Some("true")),
                 FieldSpec::new("remove_empty", "Drop Empty Lines", "Remove blank lines", FieldKind::Bool, false, Some("true")),
@@ -339,6 +339,7 @@ impl Tool for LineToolsTool {
             "asc" => lines.sort(),
             "desc" => { lines.sort(); lines.reverse(); }
             "reverse" => lines.reverse(),
+            "shuffle" => super::calc_ext::shuffle(&mut lines),
             _ => {}
         }
         if number {
@@ -472,6 +473,14 @@ fn normalize_lines(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shuffle_keeps_every_line() {
+        let out = crate::tools::util::testing::out("shuffle-lines", "a\nb\nb\nc", &[]);
+        let mut lines: Vec<&str> = out.lines().collect();
+        lines.sort();
+        assert_eq!(lines, ["a", "b", "b", "c"]);
+    }
 
     #[test]
     fn text_tools_roundtrip_and_edges() {
