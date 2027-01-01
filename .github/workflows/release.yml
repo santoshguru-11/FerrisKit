@@ -117,6 +117,8 @@ jobs:
           [ -x "$PY" ] || PY=venv/Scripts/python.exe
           "$PY" -m pip install --no-index --find-links wheels ferriskit
           "$PY" python/test_ferriskit.py
+          "$PY" -m pip install uv
+          "$PY" -m uv run --no-project --no-index --find-links wheels --with ferriskit python python/test_ferriskit.py
       - uses: actions/upload-artifact@v4
         with:
           name: wheel-${{ matrix.target }}
