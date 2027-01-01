@@ -147,7 +147,7 @@ fn current_unix_secs() -> u64 {
         .unwrap_or(0)
 }
 
-fn decode_base32(input: &str) -> Result<Vec<u8>, ToolError> {
+pub(super) fn decode_base32(input: &str) -> Result<Vec<u8>, ToolError> {
     let mut buffer: u32 = 0;
     let mut bits_left: u8 = 0;
     let mut out = Vec::new();

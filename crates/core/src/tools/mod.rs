@@ -10,6 +10,7 @@ pub mod data;
 pub mod data_ext;
 pub mod design;
 pub mod dev_data_ext;
+pub mod dev_tools;
 pub mod developer;
 pub mod files;
 pub mod images;
@@ -30,7 +31,7 @@ pub mod text_ext;
 
 use crate::tool::Tool;
 
-/// Registers all 171 pure-Rust FerrisKit tools across all 12 categories in display order.
+/// Registers all 180 pure-Rust FerrisKit tools across all 12 categories in display order.
 pub fn builtin_tools() -> Vec<Box<dyn Tool>> {
     vec![
         // 1. Data & Spreadsheets (24)
@@ -58,7 +59,7 @@ pub fn builtin_tools() -> Vec<Box<dyn Tool>> {
         Box::new(data_ext::JsonSchemaGenTool),
         Box::new(data_ext::MockDataTool),
         Box::new(data_ext::XlsxToCsvTool),
-        // 2. Developer (12)
+        // 2. Developer (21)
         Box::new(developer::RegexTestTool),
         Box::new(developer::CronExplainTool),
         Box::new(developer::SqlFormatTool),
@@ -71,6 +72,15 @@ pub fn builtin_tools() -> Vec<Box<dyn Tool>> {
         Box::new(developer::SemverCheckTool),
         Box::new(developer::HttpSnippetTool),
         Box::new(dev_data_ext::HttpHeaderParserTool),
+        Box::new(dev_tools::JsonToTypescriptTool),
+        Box::new(dev_tools::CurlConvertTool),
+        Box::new(dev_tools::BaseCodecTool),
+        Box::new(dev_tools::StringEscapeTool),
+        Box::new(dev_tools::UnicodeInspectTool),
+        Box::new(dev_tools::GitignoreGenTool),
+        Box::new(dev_tools::CidrSplitTool),
+        Box::new(dev_tools::UserAgentTool),
+        Box::new(dev_tools::DockerToComposeTool),
         // 3. Text & Writing (19)
         Box::new(text::MarkdownPreviewTool),
         Box::new(text::TextDiffTool),
@@ -225,9 +235,9 @@ mod tests {
     use std::collections::BTreeSet;
 
     #[test]
-    fn registry_registers_all_171_tools_across_12_categories_with_unique_ids() {
+    fn registry_registers_all_180_tools_across_12_categories_with_unique_ids() {
         let reg = ToolRegistry::new();
-        assert_eq!(reg.all().len(), 171);
+        assert_eq!(reg.all().len(), 180);
         let mut ids = BTreeSet::new();
         for t in reg.all() {
             let m = t.metadata();
