@@ -13,6 +13,7 @@ pub mod design_tools;
 pub mod dev_data_ext;
 pub mod dev_tools;
 pub mod developer;
+pub mod file_tools;
 pub mod files;
 pub mod images;
 pub mod images_edit;
@@ -32,7 +33,7 @@ pub mod text_ext;
 
 use crate::tool::Tool;
 
-/// Registers all 191 pure-Rust FerrisKit tools across all 12 categories in display order.
+/// Registers all 197 pure-Rust FerrisKit tools across all 12 categories in display order.
 pub fn builtin_tools() -> Vec<Box<dyn Tool>> {
     vec![
         // 1. Data & Spreadsheets (24)
@@ -204,11 +205,17 @@ pub fn builtin_tools() -> Vec<Box<dyn Tool>> {
         Box::new(calc_ext::GpaCalcTool),
         Box::new(calc_ext::RatioCalcTool),
         Box::new(calc_ext::QuadraticSolverTool),
-        // 9. Files & Archives (4)
+        // 9. Files & Archives (10)
         Box::new(files::GzipCodecTool),
         Box::new(files::ZipInspectTool),
         Box::new(files::ZipCreateTool),
         Box::new(files::HexDumpTool),
+        Box::new(file_tools::ZipExtractTool),
+        Box::new(file_tools::TarTool),
+        Box::new(file_tools::FileSplitTool),
+        Box::new(file_tools::TextEncodingTool),
+        Box::new(file_tools::MimeLookupTool),
+        Box::new(file_tools::DuplicateFilesTool),
         // 10. Business & Finance (13)
         Box::new(business::MarginCalcTool),
         Box::new(business::LoanCalcTool),
@@ -247,9 +254,9 @@ mod tests {
     use std::collections::BTreeSet;
 
     #[test]
-    fn registry_registers_all_191_tools_across_12_categories_with_unique_ids() {
+    fn registry_registers_all_197_tools_across_12_categories_with_unique_ids() {
         let reg = ToolRegistry::new();
-        assert_eq!(reg.all().len(), 191);
+        assert_eq!(reg.all().len(), 197);
         let mut ids = BTreeSet::new();
         for t in reg.all() {
             let m = t.metadata();

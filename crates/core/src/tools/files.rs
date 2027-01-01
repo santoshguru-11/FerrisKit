@@ -1,15 +1,17 @@
 use crate::tool::{
-    FieldKind, FieldSpec, FilePayload, Tool, ToolCategory, ToolError, ToolInput, ToolMetadata,
+    FieldKind, FieldSpec, FilePayload, Tool, ToolCategory, ToolAlias, ToolError, ToolInput, ToolMetadata,
     ToolOutput, ToolSchema,
 };
+use super::file_tools::{archive_path, unique_name};
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use flate2::read::GzDecoder;
 use flate2::write::GzEncoder;
 use flate2::Compression;
+use std::collections::HashSet;
 use std::io::{Cursor, Read, Write};
 use zip::write::SimpleFileOptions;
-use zip::{CompressionMethod, ZipArchive, ZipWriter};
+use zip::{AesMode, CompressionMethod, ZipArchive, ZipWriter};
 
 pub struct GzipCodecTool;
 
@@ -134,9 +136,9 @@ impl Tool for ZipCreateTool {
             id: "zip-create",
             name: "ZIP Archive Creator",
             category: ToolCategory::Files,
-            description: "Bundle one or more local files into a Deflate-compressed `.zip` archive in pure Rust.",
-            keywords: &["zip", "create", "bundle", "archive", "compress", "files"],
-            aliases: &[],
+            description: "Bundle files into a compressed `.zip` archive, with an optional password (AES-256).",
+            keywords: &["zip", "create", "bundle", "archive", "compress", "files", "password", "encrypt"],
+            aliases: &[ToolAlias { id: "zip-encrypt", description: "Bundle files into a ZIP locked with a password", preset_params: &[("lock", "yes")] }],
             supports_stdin: false,
             heavy_native: true,
             sample_input: "",
@@ -148,6 +150,8 @@ impl Tool for ZipCreateTool {
             inputs: vec![
                 FieldSpec::new("files", "Files to Zip", "Select one or more files to archive", FieldKind::FileList { accept: vec!["*/*".into()] }, true, None),
                 FieldSpec::new("archive_name", "Archive Filename", "Output `.zip` filename", FieldKind::Text, false, Some("ferriskit-archive.zip")),
+                FieldSpec::new("lock", "Require a Password", "Refuses to run without a password, so an archive is never left open by mistake", FieldKind::Select { options: vec!["no".into(), "yes".into()] }, false, Some("no")),
+                FieldSpec::new("password", "Password", "Optional. File names stay visible, and some built-in unzip programs cannot open locked archives; 7-Zip and Keka can", FieldKind::Text, false, None),
             ],
             outputs: vec![FieldSpec::new("file", "ZIP Archive", "Downloadable `.zip` file", FieldKind::File { accept: vec!["application/zip".into()] }, true, None)],
         }
@@ -161,8 +165,15 @@ impl Tool for ZipCreateTool {
         {
             let mut zip = ZipWriter::new(&mut cursor);
             let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+            let opts = match input.param("password").filter(|p| !p.is_empty()) {
+                Some(password) => opts.with_aes_encryption(AesMode::Aes256, password),
+                None if input.param("lock") == Some("yes") => return Err(ToolError::InvalidInput("enter a password for the archive".into())),
+                None => opts,
+            };
+            let mut used = HashSet::new();
             for f in &input.files {
-                zip.start_file(&f.name, opts).map_err(|e| ToolError::ProcessingError(e.to_string()))?;
+                let name = unique_name(archive_path(&f.name).unwrap_or_else(|| "file".into()), &mut used);
+                zip.start_file(name, opts).map_err(|e| ToolError::ProcessingError(e.to_string()))?;
                 zip.write_all(&f.bytes).map_err(|e| ToolError::ProcessingError(e.to_string()))?;
             }
             zip.finish().map_err(|e| ToolError::ProcessingError(e.to_string()))?;
