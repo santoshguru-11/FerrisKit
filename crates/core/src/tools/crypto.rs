@@ -2,7 +2,7 @@ use crate::tool::{
     FieldKind, FieldSpec, Tool, ToolAlias, ToolCategory, ToolError, ToolInput, ToolMetadata,
     ToolOutput, ToolSchema,
 };
-use aes_gcm::aead::{Aead, KeyInit};
+use aes_gcm::aead::{rand_core::RngCore, Aead, KeyInit, OsRng};
 use aes_gcm::{Aes256Gcm, Nonce};
 use base64::engine::general_purpose::{STANDARD, URL_SAFE, URL_SAFE_NO_PAD};
 use base64::Engine;
@@ -13,6 +13,7 @@ use regex::Regex;
 use serde_json::Value;
 use sha1::Sha1;
 use sha2::{Digest, Sha256, Sha512};
+use super::util;
 use uuid::Uuid;
 
 const HASH_ALIASES: &[ToolAlias] = &[
@@ -182,17 +183,19 @@ impl Tool for HmacTool {
     }
 }
 
+const NANOID: &[u8; 64] = b"useandom-26T198340PX75pxJACKVERYMINDBUSHWOLF_GQZbfghjklqvwyzrict";
+
 pub struct UuidTool;
 
 impl Tool for UuidTool {
     fn metadata(&self) -> ToolMetadata {
         ToolMetadata {
             id: "uuid",
-            name: "UUID Generator",
+            name: "UUID & NanoID Generator",
             category: ToolCategory::Crypto,
-            description: "Generate random UUID v4 or time-ordered UUID v7 identifiers individually or in batch.",
-            keywords: &["uuid", "guid", "v4", "v7", "id", "unique"],
-            aliases: &[],
+            description: "Generate random UUID v4 or time-ordered UUID v7 identifiers, or short URL-safe NanoIDs, individually or in batch.",
+            keywords: &["uuid", "guid", "v4", "v7", "id", "unique", "nanoid"],
+            aliases: &[ToolAlias { id: "nanoid", description: "Generate short, URL-safe NanoIDs", preset_params: &[("version", "nanoid")] }],
             supports_stdin: false,
             heavy_native: false,
             sample_input: "",
@@ -202,8 +205,9 @@ impl Tool for UuidTool {
     fn schema(&self) -> ToolSchema {
         ToolSchema {
             inputs: vec![
-                FieldSpec::new("version", "UUID Version", "v4 (random) or v7 (Unix timestamp ordered)", FieldKind::Select { options: vec!["v7".into(), "v4".into()] }, false, Some("v7")),
+                FieldSpec::new("version", "UUID Version", "v7 (Unix timestamp ordered), v4 (random), or NanoID", FieldKind::Select { options: vec!["v7".into(), "v4".into(), "nanoid".into()] }, false, Some("v7")),
                 FieldSpec::new("count", "Count", "Number of UUIDs to generate (1 to 1000)", FieldKind::Number, false, Some("5")),
+                FieldSpec::new("size", "NanoID Length", "8 to 256 characters", FieldKind::Number, false, Some("21")),
                 FieldSpec::new("uppercase", "Uppercase", "Format UUID hex characters in uppercase", FieldKind::Bool, false, Some("false")),
                 FieldSpec::new("hyphens", "Include Hyphens", "Include standard 8-4-4-4-12 hyphens", FieldKind::Bool, false, Some("true")),
             ],
@@ -225,6 +229,13 @@ impl Tool for UuidTool {
             let id = match version.as_str() {
                 "v4" | "4" => Uuid::new_v4(),
                 "v7" | "7" => Uuid::now_v7(),
+                "nanoid" => {
+                    let size = util::int(&input, "size", 21, 8, 256)?;
+                    // The standard URL-safe alphabet has 64 characters, 6 bits each.
+                    let id = (0..size).map(|_| NANOID[util::random_below(64) as usize] as char).collect();
+                    list.push(id);
+                    continue;
+                }
                 other => return Err(ToolError::UnsupportedFormat(format!("unsupported UUID version `{other}`"))),
             };
             let mut formatted = if hyphens { id.hyphenated().to_string() } else { id.simple().to_string() };
@@ -317,11 +328,15 @@ impl Tool for PasswordGenTool {
     fn metadata(&self) -> ToolMetadata {
         ToolMetadata {
             id: "password-gen",
-            name: "Password & Entropy Generator",
+            name: "Password, Passphrase & PIN Generator",
             category: ToolCategory::Crypto,
-            description: "Generate cryptographically strong passwords locally with Shannon entropy calculation.",
-            keywords: &["password", "secret", "passphrase", "entropy", "random", "security"],
-            aliases: &[],
+            description: "Generate strong random passwords, word passphrases, PINs, or strings from any characters, and see their entropy.",
+            keywords: &["password", "secret", "passphrase", "entropy", "random", "security", "pin", "string"],
+            aliases: &[
+                ToolAlias { id: "passphrase-gen", description: "Generate passphrases from random words", preset_params: &[("kind", "passphrase")] },
+                ToolAlias { id: "pin-gen", description: "Generate random PINs", preset_params: &[("kind", "pin"), ("length", "6")] },
+                ToolAlias { id: "random-string", description: "Generate random strings from the characters you choose", preset_params: &[("kind", "string"), ("length", "32")] },
+            ],
             supports_stdin: false,
             heavy_native: false,
             sample_input: "",
@@ -331,7 +346,11 @@ impl Tool for PasswordGenTool {
     fn schema(&self) -> ToolSchema {
         ToolSchema {
             inputs: vec![
-                FieldSpec::new("length", "Length", "Password length (8-128)", FieldKind::Number, false, Some("20")),
+                FieldSpec::new("kind", "Kind", "What to generate", FieldKind::Select { options: vec!["password".into(), "passphrase".into(), "pin".into(), "string".into()] }, false, Some("password")),
+                FieldSpec::new("words", "Passphrase Words", "3 to 24. Six give 66 bits", FieldKind::Number, false, Some("6")),
+                FieldSpec::new("separator", "Word Separator", "Goes between passphrase words", FieldKind::Text, false, Some("-")),
+                FieldSpec::new("alphabet", "String Characters", "`alphanumeric`, `letters`, `hex`, or the exact characters to use", FieldKind::Text, false, Some("alphanumeric")),
+                FieldSpec::new("length", "Length", "Characters in a password, PIN, or string (4 to 128; strings up to 4096)", FieldKind::Number, false, Some("20")),
                 FieldSpec::new("count", "Count", "Number of passwords (1-25)", FieldKind::Number, false, Some("5")),
                 FieldSpec::new("uppercase", "Uppercase (A-Z)", "Include uppercase letters", FieldKind::Bool, false, Some("true")),
                 FieldSpec::new("numbers", "Digits (0-9)", "Include digits", FieldKind::Bool, false, Some("true")),
@@ -344,11 +363,22 @@ impl Tool for PasswordGenTool {
     fn execute(&self, input: ToolInput) -> Result<ToolOutput, ToolError> {
         let len = input.param_usize("length", 20)?;
         let count = input.param_usize("count", 5)?;
-        if !(4..=128).contains(&len) {
-            return Err(ToolError::InvalidInput("length must be between 4 and 128".into()));
+        let kind = input.param("kind").unwrap_or("password");
+        if kind != "passphrase" && !(4..=if kind == "string" { 4096 } else { 128 }).contains(&len) {
+            return Err(ToolError::InvalidInput("length must be between 4 and 128 (4096 for strings)".into()));
         }
         if count == 0 || count > 50 {
             return Err(ToolError::InvalidInput("count must be between 1 and 50".into()));
+        }
+        if kind == "passphrase" {
+            let words = util::int(&input, "words", 6, 3, 24)?;
+            let separator = input.param("separator").unwrap_or("-");
+            // The BIP-39 list: 2048 common English words, 11 bits each.
+            let list = bip39::Language::English.word_list();
+            let phrase = || (0..words).map(|_| list[util::random_below(list.len() as u64) as usize]).collect::<Vec<_>>().join(separator);
+            return Ok(ToolOutput::text_only((0..count).map(|_| phrase()).collect::<Vec<_>>().join("\n"))
+                .with_meta("entropy_bits", format!("{}.0", words * 11))
+                .with_meta("charset_size", list.len().to_string()));
         }
         let mut alphabet: Vec<char> = ('a'..='z').collect();
         if input.param_bool("uppercase", true) {
@@ -360,14 +390,32 @@ impl Tool for PasswordGenTool {
         if input.param_bool("symbols", true) {
             alphabet.extend("!@#$%^&*()-_=+[]{}?".chars());
         }
-        let mut out = Vec::with_capacity(count);
-        for _ in 0..count {
-            let mut s = String::with_capacity(len);
-            let bytes = csprng_bytes(len);
-            for b in bytes {
-                s.push(alphabet[(b as usize) % alphabet.len()]);
+        match kind {
+            "password" => {}
+            "pin" => alphabet = ('0'..='9').collect(),
+            "string" => {
+                alphabet = match input.param("alphabet").unwrap_or("alphanumeric") {
+                    "" | "alphanumeric" => ('a'..='z').chain('A'..='Z').chain('0'..='9').collect(),
+                    "letters" => ('a'..='z').chain('A'..='Z').collect(),
+                    "hex" => "0123456789abcdef".chars().collect(),
+                    custom => custom.chars().collect(),
+                };
+                alphabet.sort_unstable();
+                alphabet.dedup();
+                if alphabet.len() < 2 {
+                    return Err(ToolError::InvalidInput("give at least two different characters to choose from".into()));
+                }
             }
-            out.push(s);
+            other => return Err(ToolError::InvalidInput(format!("unsupported kind `{other}`"))),
+        }
+        // Repeats like 0000 and runs like 1234 are the first PINs anyone tries.
+        let obvious = |s: &str| kind == "pin" && [0, 1, 9].iter().any(|step| s.as_bytes().windows(2).all(|w| (w[1] + 10 - w[0]) % 10 == *step));
+        let mut out = Vec::with_capacity(count);
+        while out.len() < count {
+            let s: String = (0..len).map(|_| alphabet[util::random_below(alphabet.len() as u64) as usize]).collect();
+            if !obvious(&s) {
+                out.push(s);
+            }
         }
         let entropy_bits = (len as f64) * (alphabet.len() as f64).log2();
         Ok(ToolOutput::text_only(out.join("\n"))
@@ -509,12 +557,8 @@ impl Tool for PiiRedactTool {
 }
 
 fn csprng_bytes(len: usize) -> Vec<u8> {
-    let mut out = Vec::with_capacity(len);
-    while out.len() < len {
-        let id = Uuid::new_v4();
-        let remaining = len - out.len();
-        out.extend_from_slice(&id.as_bytes()[..remaining.min(16)]);
-    }
+    let mut out = vec![0; len];
+    OsRng.fill_bytes(&mut out);
     out
 }
 

@@ -1,5 +1,5 @@
 //! Helpers shared by the text, data, calculator, business, and social tools.
-pub use super::pdf_util::{choice, err, failed, number, text_field};
+pub use super::pdf_util::{choice, err, failed, number, safe_name, text_field};
 use crate::tool::{FieldKind, FieldSpec, ToolError, ToolInput};
 use aes_gcm::aead::{rand_core::RngCore, OsRng};
 
@@ -51,6 +51,16 @@ pub(crate) use tool;
 
 pub fn area(name: &str, label: &str, desc: &str, default: Option<&str>) -> FieldSpec {
     FieldSpec::new(name, label, desc, FieldKind::MultilineText, false, default)
+}
+
+/// File picker; the tool reads `input.files`.
+pub fn file_field(label: &str, desc: &str, accept: &[&str], required: bool) -> FieldSpec {
+    FieldSpec::new("files", label, desc, FieldKind::File { accept: accept.iter().map(|a| a.to_string()).collect() }, required, None)
+}
+
+/// Picker for several files.
+pub fn files_field(label: &str, desc: &str, accept: &[&str]) -> FieldSpec {
+    FieldSpec::new("files", label, desc, FieldKind::FileList { accept: accept.iter().map(|a| a.to_string()).collect() }, true, None)
 }
 
 /// The main text input, or an error when it is blank.
@@ -137,6 +147,13 @@ pub fn report(rows: &[(&str, String)]) -> String {
 
 pub fn escape_html(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&#39;")
+}
+
+/// Random bytes from the operating system's secure generator.
+pub fn random_bytes<const N: usize>() -> [u8; N] {
+    let mut out = [0; N];
+    OsRng.fill_bytes(&mut out);
+    out
 }
 
 /// Unbiased random number below `limit`, from the operating system's secure generator.

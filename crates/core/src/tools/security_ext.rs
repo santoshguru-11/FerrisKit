@@ -341,10 +341,7 @@ fn wrap_pem(label: &str, der: &[u8]) -> String {
 }
 
 fn csprng_32() -> [u8; 32] {
-    let mut out = [0u8; 32];
-    out[..16].copy_from_slice(Uuid::new_v4().as_bytes());
-    out[16..].copy_from_slice(Uuid::new_v4().as_bytes());
-    out
+    super::util::random_bytes()
 }
 
 pub struct X509DecodeTool;

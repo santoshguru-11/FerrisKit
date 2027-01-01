@@ -106,7 +106,7 @@ fn build_tool_subcommand(name: &'static str, about: &'static str, tool: &dyn Too
                 let mut a = Arg::new(id)
                     .long(flag_name)
                     .value_name("VALUE")
-                    .allow_negative_numbers(true)
+                    .allow_hyphen_values(true)
                     .help(help);
                 if let Some(default) = field.default {
                     a = a.default_value(default);
