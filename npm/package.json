@@ -1,6 +1,6 @@
 {
   "name": "ferriskit",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "description": "254 offline tools for PDFs, images, data, text and more, for Node.js. Rust compiled to WebAssembly, nothing is uploaded",
   "keywords": ["pdf", "image", "converter", "offline", "wasm", "toolkit"],
   "license": "MIT",
