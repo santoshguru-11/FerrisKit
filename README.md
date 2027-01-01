@@ -1,5 +1,7 @@
 # FerrisKit (`fk`)
 
+<!-- The MCP Registry checks this line on PyPI. mcp-name: io.github.santoshguru-11/ferriskit -->
+
 A local-first, offline-capable all-in-one developer and media utility suite written in pure Rust. One shared `ferriskit` crate (in `crates/core`) powers the **Web (WASM)** UI, **Desktop (Tauri v2)** app, and **`fk` CLI** across **12 categories and 254 tools**.
 
 Live Web App: https://santoshguru-11.github.io/FerrisKit/
