@@ -6,7 +6,7 @@ license.workspace = true
 description = "FerrisKit Leptos CSR + Tailwind CSS WASM frontend"
 
 [dependencies]
-ferriskit-core = { path = "../core", default-features = false }
+ferriskit-core = { path = "../core", package = "ferriskit", default-features = false }
 leptos = { version = "0.7", features = ["csr"] }
 serde.workspace = true
 serde_json.workspace = true
@@ -46,5 +46,5 @@ web-sys = { version = "0.3", features = [
 ] }
 
 [build-dependencies]
-ferriskit-core = { path = "../core" }
+ferriskit-core = { path = "../core", package = "ferriskit" }
 serde_json.workspace = true

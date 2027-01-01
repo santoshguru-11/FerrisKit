@@ -12,9 +12,11 @@ members = [
 version = "0.5.1"
 edition = "2021"
 license = "MIT"
+repository = "https://github.com/santoshguru-11/FerrisKit"
+homepage = "https://santoshguru-11.github.io/FerrisKit/"
 
 [workspace.dependencies]
-ferriskit-core = { path = "crates/core" }
+ferriskit-core = { path = "crates/core", package = "ferriskit" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 serde_yaml = "0.9"

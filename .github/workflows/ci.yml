@@ -40,8 +40,8 @@ jobs:
       - name: Cargo check (workspace)
         run: cargo check --workspace
 
-      - name: Cargo check (ferriskit-core wasm32)
-        run: cargo check --target wasm32-unknown-unknown -p ferriskit-core
+      - name: Cargo check (ferriskit wasm32)
+        run: cargo check --target wasm32-unknown-unknown -p ferriskit
 
       - name: Run workspace tests
         run: cargo test --workspace

@@ -1,3 +1,5 @@
+#![cfg_attr(feature = "tools", doc = include_str!("../README.md"))]
+
 pub mod registry;
 pub mod tool;
 #[cfg(feature = "tools")]
