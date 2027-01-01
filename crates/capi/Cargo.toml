@@ -1,0 +1,15 @@
+[package]
+name = "ferriskit-capi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "All FerrisKit tools as a C library, for C and C++"
+publish = false
+
+[lib]
+name = "ferriskit_c"
+crate-type = ["cdylib"]
+
+[dependencies]
+ferriskit-core.workspace = true
+serde_json.workspace = true

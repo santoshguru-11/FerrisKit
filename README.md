@@ -59,6 +59,22 @@ yaml, err := ferriskit.Run("json-to-yaml", ferriskit.Input{Text: `{"a": 1}`})
 
 See [go/README.md](go/README.md) for more.
 
+## C and C++
+
+```cmake
+include(FetchContent)
+FetchContent_Declare(ferriskit
+  URL https://github.com/santoshguru-11/FerrisKit/releases/latest/download/ferriskit-cpp.tar.gz)
+FetchContent_MakeAvailable(ferriskit)
+target_link_libraries(my_app PRIVATE ferriskit::ferriskit)
+```
+
+```cpp
+auto yaml = ferriskit::run("json-to-yaml", {R"({"a": 1})"}).text;
+```
+
+See [cpp/README.md](cpp/README.md) for more.
+
 ## For AI agents
 
 `fk mcp` is an MCP server, so agents such as Claude Code can run every tool on your computer, with no uploads. It needs [uv](https://docs.astral.sh/uv/):

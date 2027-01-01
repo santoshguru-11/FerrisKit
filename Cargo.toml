@@ -4,6 +4,7 @@ members = [
     "crates/core",
     "crates/engine",
     "crates/wasi",
+    "crates/capi",
     "crates/web",
     "crates/cli",
     "src-tauri",

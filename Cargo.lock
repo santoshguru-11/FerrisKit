@@ -1789,6 +1789,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferriskit-capi"
+version = "0.5.2"
+dependencies = [
+ "ferriskit",
+ "serde_json",
+]
+
+[[package]]
 name = "ferriskit-cli"
 version = "0.5.2"
 dependencies = [
