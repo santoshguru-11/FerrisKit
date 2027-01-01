@@ -1,0 +1,23 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.santoshguru-11/ferriskit",
+  "title": "FerrisKit",
+  "description": "254 offline tools for PDFs, images, data and text. Your files stay on your computer.",
+  "websiteUrl": "https://santoshguru-11.github.io/FerrisKit/",
+  "repository": {
+    "url": "https://github.com/santoshguru-11/FerrisKit",
+    "source": "github"
+  },
+  "version": "0.5.4",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "registryBaseUrl": "https://pypi.org",
+      "identifier": "ferriskit",
+      "version": "0.5.4",
+      "runtimeHint": "uvx",
+      "packageArguments": [{ "type": "positional", "value": "mcp" }],
+      "transport": { "type": "stdio" }
+    }
+  ]
+}

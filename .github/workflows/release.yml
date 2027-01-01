@@ -119,6 +119,7 @@ jobs:
           "$PY" python/test_ferriskit.py
           "$PY" -m pip install uv
           "$PY" -m uv run --no-project --no-index --find-links wheels --with ferriskit python python/test_ferriskit.py
+          "$PY" -m uv tool run --no-index --find-links wheels ferriskit list --json > /dev/null
       - uses: actions/upload-artifact@v4
         with:
           name: wheel-${{ matrix.target }}
@@ -140,6 +141,36 @@ jobs:
           path: dist
           merge-multiple: true
       - uses: pypa/gh-action-pypi-publish@release/v1
+
+  # Lists the new version in the MCP Registry, where AI agents find servers. It reads the package from PyPI first.
+  mcp-registry:
+    name: Publish to the MCP Registry
+    needs: publish-pypi
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      PUBLISHER: v1.8.28
+    steps:
+      - uses: actions/checkout@v4
+      - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+      - name: Download and verify mcp-publisher
+        run: |
+          file=mcp-publisher_linux_amd64.tar.gz
+          url="https://github.com/modelcontextprotocol/registry/releases/download/$PUBLISHER/$file"
+          curl -fsSLO "$url" -O "$url.sigstore.json"
+          cosign verify-blob "$file" --bundle "$file.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/$PUBLISHER" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com
+          tar -xzf "$file" mcp-publisher
+      - name: Publish
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          jq --arg v "$version" '.version = $v | .packages[].version = $v' server.json > stamped.json && mv stamped.json server.json
+          curl -fsS --retry 20 --retry-delay 15 --retry-all-errors -o /dev/null "https://pypi.org/pypi/ferriskit/$version/json"
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish
 
   # Needs this workflow as the crate's trusted publisher on crates.io, and the repository variable PUBLISH_CRATES set to true.
   rust-crate:
