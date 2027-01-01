@@ -9,6 +9,7 @@ pub mod crypto;
 pub mod data;
 pub mod data_ext;
 pub mod design;
+pub mod design_tools;
 pub mod dev_data_ext;
 pub mod dev_tools;
 pub mod developer;
@@ -31,7 +32,7 @@ pub mod text_ext;
 
 use crate::tool::Tool;
 
-/// Registers all 180 pure-Rust FerrisKit tools across all 12 categories in display order.
+/// Registers all 191 pure-Rust FerrisKit tools across all 12 categories in display order.
 pub fn builtin_tools() -> Vec<Box<dyn Tool>> {
     vec![
         // 1. Data & Spreadsheets (24)
@@ -166,11 +167,22 @@ pub fn builtin_tools() -> Vec<Box<dyn Tool>> {
         Box::new(pdf_forms::PdfFillTool),
         Box::new(pdf_forms::PdfFlattenTool),
         Box::new(pdf_pages::TextToPdfTool),
-        // 7. Design & Color (4)
+        // 7. Design & Color (15)
         Box::new(design::ColorConvertTool),
         Box::new(design::WcagContrastTool),
         Box::new(design::PaletteGenTool),
         Box::new(design::CssGradientTool),
+        Box::new(design_tools::BoxShadowTool),
+        Box::new(design_tools::BorderRadiusTool),
+        Box::new(design_tools::ClipPathTool),
+        Box::new(design_tools::GlassmorphismTool),
+        Box::new(design_tools::PxToRemTool),
+        Box::new(design_tools::CssClampTool),
+        Box::new(design_tools::TypeScaleTool),
+        Box::new(design_tools::ColorMixTool),
+        Box::new(design_tools::ColorBlindnessTool),
+        Box::new(design_tools::SvgOptimizeTool),
+        Box::new(design_tools::SvgToPngTool),
         // 8. Calculators & Units (20)
         Box::new(calculators::UnitConvertTool),
         Box::new(calculators::TimestampConvertTool),
@@ -235,9 +247,9 @@ mod tests {
     use std::collections::BTreeSet;
 
     #[test]
-    fn registry_registers_all_180_tools_across_12_categories_with_unique_ids() {
+    fn registry_registers_all_191_tools_across_12_categories_with_unique_ids() {
         let reg = ToolRegistry::new();
-        assert_eq!(reg.all().len(), 180);
+        assert_eq!(reg.all().len(), 191);
         let mut ids = BTreeSet::new();
         for t in reg.all() {
             let m = t.metadata();

@@ -219,7 +219,8 @@ impl Tool for CssGradientTool {
 
 pub(crate) fn parse_color(raw: &str) -> Result<(u8, u8, u8), ToolError> {
     let s = raw.trim();
-    if let Some(hex_part) = s.strip_prefix('#') {
+    // Slicing below is by byte, so only ASCII may reach it.
+    if let Some(hex_part) = s.strip_prefix('#').filter(|h| h.is_ascii()) {
         if hex_part.len() == 3 {
             let r = u8::from_str_radix(&hex_part[0..1].repeat(2), 16).map_err(|_| ToolError::InvalidInput("invalid 3-digit hex color".into()))?;
             let g = u8::from_str_radix(&hex_part[1..2].repeat(2), 16).map_err(|_| ToolError::InvalidInput("invalid 3-digit hex color".into()))?;

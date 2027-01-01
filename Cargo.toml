@@ -55,7 +55,7 @@ encoding_rs = "0.8"
 hkdf = "0.12"
 mime_guess = "2"
 p256 = { version = "0.13", default-features = false, features = ["ecdsa", "pem", "std"] }
-resvg = { version = "0.45", default-features = false, features = ["text"] }
+resvg = { version = "0.45", default-features = false, features = ["text", "raster-images"] }
 rsa = { version = "0.9", features = ["sha2"] }
 scrypt = { version = "0.11", default-features = false }
 tar = { version = "0.4", default-features = false }
