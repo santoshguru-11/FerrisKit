@@ -1729,17 +1729,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "ferriskit-cli"
-version = "0.5.1"
-dependencies = [
- "anyhow",
- "clap",
- "ferriskit-core",
- "serde_json",
-]
-
-[[package]]
-name = "ferriskit-core"
+name = "ferriskit"
 version = "0.5.1"
 dependencies = [
  "ab_glyph",
@@ -1799,10 +1789,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferriskit-cli"
+version = "0.5.1"
+dependencies = [
+ "anyhow",
+ "clap",
+ "ferriskit",
+ "serde_json",
+]
+
+[[package]]
 name = "ferriskit-desktop"
 version = "0.5.1"
 dependencies = [
- "ferriskit-core",
+ "ferriskit",
  "hex",
  "rayon",
  "serde",
@@ -1817,7 +1817,7 @@ name = "ferriskit-engine"
 version = "0.5.1"
 dependencies = [
  "console_error_panic_hook",
- "ferriskit-core",
+ "ferriskit",
  "js-sys",
  "serde_json",
  "wasm-bindgen",
@@ -1828,7 +1828,7 @@ name = "ferriskit-web"
 version = "0.5.1"
 dependencies = [
  "console_error_panic_hook",
- "ferriskit-core",
+ "ferriskit",
  "js-sys",
  "leptos",
  "serde",

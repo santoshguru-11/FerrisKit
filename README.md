@@ -1,6 +1,6 @@
 # FerrisKit (`fk`)
 
-A local-first, offline-capable all-in-one developer and media utility suite written in pure Rust. One shared `ferriskit-core` crate powers the **Web (WASM)** UI, **Desktop (Tauri v2)** app, and **`fk` CLI** across **12 categories and 254 tools**.
+A local-first, offline-capable all-in-one developer and media utility suite written in pure Rust. One shared `ferriskit` crate (in `crates/core`) powers the **Web (WASM)** UI, **Desktop (Tauri v2)** app, and **`fk` CLI** across **12 categories and 254 tools**.
 
 Live Web App: https://santoshguru-11.github.io/FerrisKit/
 
@@ -19,6 +19,18 @@ ferriskit.run("image-compress", files="photo.jpg", target_kb=200).files
 ```
 
 The same tools work in a terminal: `fk pdf-merge a.pdf b.pdf -o merged.pdf`. `fk list` shows them all, and `fk pdf-merge --help` shows one tool's options.
+
+## Rust
+
+```bash
+cargo add ferriskit
+```
+
+```rust
+use ferriskit::{ToolInput, ToolRegistry};
+
+let yaml = ToolRegistry::new().execute("json-to-yaml", ToolInput::from_text(r#"{"a": 1}"#))?;
+```
 
 ## For AI agents
 
@@ -53,7 +65,7 @@ cargo run -p ferriskit-cli -- list --markdown > crates/web/static/llms.txt
 
 ```bash
 cargo check --workspace
-cargo check --target wasm32-unknown-unknown -p ferriskit-core
+cargo check --target wasm32-unknown-unknown -p ferriskit
 cargo test --workspace
 
 # CLI examples
