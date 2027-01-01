@@ -4,3 +4,5 @@ crates/web/node_modules
 crates/web/style/output.css
 **/*.rs.bk
 .DS_Store
+
+__pycache__

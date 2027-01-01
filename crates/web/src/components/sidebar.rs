@@ -110,7 +110,7 @@ pub fn Sidebar(state: AppState) -> impl IntoView {
                     <Show when=move || !collapsed.get()>
                         <div class="min-w-0">
                             <div class="font-bold tracking-tight text-sm leading-tight truncate">"FERRISKIT"</div>
-                            <div class="text-xs font-mono text-stone-500 dark:text-stone-400 leading-tight">"fk · v0.4"</div>
+                            <div class="text-xs font-mono text-stone-500 dark:text-stone-400 leading-tight">concat!("fk · v", env!("CARGO_PKG_VERSION"))</div>
                         </div>
                     </Show>
                 </button>

@@ -4,12 +4,28 @@ A local-first, offline-capable all-in-one developer and media utility suite writ
 
 Live Web App: https://santoshguru-11.github.io/FerrisKit/
 
-## For AI agents
-
-`fk mcp` is an MCP server, so agents such as Claude Code can run every tool on your computer, with no uploads. It needs [uv](https://docs.astral.sh/uv/) and [Rust](https://rustup.rs), and the first start takes a few minutes to build:
+## Python and terminal
 
 ```bash
-claude mcp add ferriskit -- uvx --from git+https://github.com/santoshguru-11/FerrisKit fk mcp
+pip install ferriskit
+```
+
+```python
+import ferriskit
+
+ferriskit.run("pdf-merge", files=["a.pdf", "b.pdf"], output="merged.pdf")
+ferriskit.run("json-to-yaml", '{"a": 1}').text
+ferriskit.run("image-compress", files="photo.jpg", target_kb=200).files
+```
+
+The same tools work in a terminal: `fk pdf-merge a.pdf b.pdf -o merged.pdf`. `fk list` shows them all, and `fk pdf-merge --help` shows one tool's options.
+
+## For AI agents
+
+`fk mcp` is an MCP server, so agents such as Claude Code can run every tool on your computer, with no uploads. It needs [uv](https://docs.astral.sh/uv/):
+
+```bash
+claude mcp add ferriskit -- uvx --from ferriskit fk mcp
 ```
 
 Agents can read how to use it at [llms.txt](https://santoshguru-11.github.io/FerrisKit/llms.txt). After adding or changing a tool, refresh that file:
