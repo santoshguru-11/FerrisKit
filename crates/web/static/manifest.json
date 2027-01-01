@@ -1,7 +1,7 @@
 {
   "name": "FerrisKit — Local-First Rust Developer & Media Suite",
   "short_name": "FerrisKit",
-  "description": "197 local-first pure-Rust developer, crypto, image, PDF, and media tools running 100% offline in WebAssembly.",
+  "description": "254 local-first pure-Rust developer, crypto, image, PDF, and media tools running 100% offline in WebAssembly.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

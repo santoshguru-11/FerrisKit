@@ -128,12 +128,12 @@ fn csv_stats(input: &ToolInput) -> Result<ToolOutput, ToolError> {
     Ok(ToolOutput::text_only(aligned(&rows)).with_meta("rows", table.rows.len().to_string()).with_meta("columns", table.headers.len().to_string()).with_meta("missing", missing_total.to_string()))
 }
 
-/// Pads every column to its widest cell.
+/// Pads every column to its widest cell, up to 200 characters so one long cell does not fill every row with spaces.
 fn aligned<R: AsRef<[String]>>(rows: &[R]) -> String {
     let mut widths: Vec<usize> = Vec::new();
     for row in rows {
         for (i, cell) in row.as_ref().iter().enumerate() {
-            let n = cell.chars().count();
+            let n = cell.chars().count().min(200);
             if i == widths.len() { widths.push(n) } else { widths[i] = widths[i].max(n) }
         }
     }
@@ -284,6 +284,12 @@ fn clip(s: &str, max: usize) -> String {
 #[cfg(test)]
 mod tests {
     use crate::tools::util::testing::*;
+
+    #[test]
+    fn aligns_very_long_cells() {
+        let long = "x".repeat(70_000);
+        assert_eq!(out("csv-align", &format!("a,b\n{long},1"), &[]), format!("a{}b\n{long}  1", " ".repeat(201)));
+    }
 
     #[test]
     fn columns() {

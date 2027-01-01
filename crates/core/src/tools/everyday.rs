@@ -16,7 +16,8 @@ fn figure(raw: &str) -> Result<f64, ToolError> {
 fn rows(text: &str) -> Result<Vec<Vec<String>>, ToolError> {
     let mut reader = csv::ReaderBuilder::new().has_headers(false).flexible(true).trim(csv::Trim::All).from_reader(text.as_bytes());
     let all: Vec<Vec<String>> = reader.records().map(|r| r.map(|r| r.iter().map(String::from).collect())).collect::<Result<_, _>>().map_err(|e| err(format!("cannot read the list: {e}")))?;
-    Ok(all.into_iter().filter(|r: &Vec<String>| r.iter().any(|c| !c.is_empty())).collect())
+    let all: Vec<Vec<String>> = all.into_iter().filter(|r| r.iter().any(|c| !c.is_empty())).collect();
+    if all.is_empty() { Err(err("the list is empty")) } else { Ok(all) }
 }
 
 fn rounded(value: f64, decimals: i32) -> String {
@@ -602,6 +603,11 @@ fn date_info(input: &ToolInput) -> Result<ToolOutput, ToolError> {
 #[cfg(test)]
 mod tests {
     use crate::tools::util::testing::*;
+
+    #[test]
+    fn list_of_empty_cells() {
+        bad("unit-price", "\"", &[]);
+    }
 
     #[test]
     fn business_figures() {

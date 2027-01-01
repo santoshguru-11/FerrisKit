@@ -40,10 +40,10 @@ pub mod text_ext;
 
 use crate::tool::Tool;
 
-/// Registers all 197 pure-Rust FerrisKit tools across all 12 categories in display order.
+/// Registers all 254 pure-Rust FerrisKit tools across all 12 categories in display order.
 pub fn builtin_tools() -> Vec<Box<dyn Tool>> {
     vec![
-        // 1. Data & Spreadsheets (24)
+        // 1. Data & Spreadsheets (28)
         Box::new(data::DataConvertTool),
         Box::new(data::CsvJsonTool),
         Box::new(data::JsonQueryTool),
@@ -72,7 +72,7 @@ pub fn builtin_tools() -> Vec<Box<dyn Tool>> {
         Box::new(csv_ext::CsvStatsTool),
         Box::new(csv_ext::CsvFormatTool),
         Box::new(csv_ext::CsvChartTool),
-        // 2. Developer (21)
+        // 2. Developer (32)
         Box::new(developer::RegexTestTool),
         Box::new(developer::CronExplainTool),
         Box::new(developer::SqlFormatTool),
@@ -105,7 +105,7 @@ pub fn builtin_tools() -> Vec<Box<dyn Tool>> {
         Box::new(text_dev::GitCommandsTool),
         Box::new(text_dev::HttpHeaderInfoTool),
         Box::new(text_dev::AsciiTableTool),
-        // 3. Text & Writing (19)
+        // 3. Text & Writing (21)
         Box::new(text::MarkdownPreviewTool),
         Box::new(text::TextDiffTool),
         Box::new(text::WordCountTool),
@@ -147,7 +147,7 @@ pub fn builtin_tools() -> Vec<Box<dyn Tool>> {
         Box::new(security_tools::HashIdentifyTool),
         Box::new(security_tools::LuhnCheckTool),
         Box::new(security_tools::FileEncryptTool),
-        // 5. Images (20)
+        // 5. Images (29)
         Box::new(images::ImageConvertTool),
         Box::new(images::ImageTransformTool),
         Box::new(images::ImageFilterTool),
@@ -177,7 +177,7 @@ pub fn builtin_tools() -> Vec<Box<dyn Tool>> {
         Box::new(images_more::PixelArtTool),
         Box::new(images_more::ImageAsciiTool),
         Box::new(images_more::TextFaviconTool),
-        // 6. PDF & Documents (23)
+        // 6. PDF & Documents (27)
         Box::new(pdf::PdfMergeTool),
         Box::new(pdf::PdfSplitTool),
         Box::new(pdf::PdfInfoTool),
@@ -205,7 +205,7 @@ pub fn builtin_tools() -> Vec<Box<dyn Tool>> {
         Box::new(pdf_more::PdfMarginsTool),
         Box::new(pdf_more::PdfReportTool),
         Box::new(pdf_more::PdfCompareTool),
-        // 7. Design & Color (15)
+        // 7. Design & Color (26)
         Box::new(design::ColorConvertTool),
         Box::new(design::WcagContrastTool),
         Box::new(design::PaletteGenTool),
@@ -232,7 +232,7 @@ pub fn builtin_tools() -> Vec<Box<dyn Tool>> {
         Box::new(css_gen::SpacingScaleTool),
         Box::new(css_gen::RandomColorTool),
         Box::new(css_gen::SvgInspectTool),
-        // 8. Calculators & Units (20)
+        // 8. Calculators & Units (29)
         Box::new(calculators::UnitConvertTool),
         Box::new(calculators::TimestampConvertTool),
         Box::new(calculators::NumberBaseTool),
@@ -273,7 +273,7 @@ pub fn builtin_tools() -> Vec<Box<dyn Tool>> {
         Box::new(file_tools::TextEncodingTool),
         Box::new(file_tools::MimeLookupTool),
         Box::new(file_tools::DuplicateFilesTool),
-        // 10. Business & Finance (13)
+        // 10. Business & Finance (19)
         Box::new(business::MarginCalcTool),
         Box::new(business::LoanCalcTool),
         Box::new(business::InvoiceGenTool),
@@ -293,7 +293,7 @@ pub fn builtin_tools() -> Vec<Box<dyn Tool>> {
         Box::new(everyday::TimesheetTool),
         Box::new(everyday::ExpenseReportTool),
         Box::new(everyday::InflationCalcTool),
-        // 11. Social & Marketing (11)
+        // 11. Social & Marketing (12)
         Box::new(social::QrCodeTool),
         Box::new(social::UtmBuilderTool),
         Box::new(social::MetaTagsTool),
@@ -318,7 +318,7 @@ mod tests {
     use std::collections::BTreeSet;
 
     #[test]
-    fn registry_registers_all_197_tools_across_12_categories_with_unique_ids() {
+    fn registry_registers_all_254_tools_across_12_categories_with_unique_ids() {
         let reg = ToolRegistry::new();
         assert_eq!(reg.all().len(), 254);
         let mut ids = BTreeSet::new();
