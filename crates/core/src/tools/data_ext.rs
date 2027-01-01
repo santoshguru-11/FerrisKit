@@ -1172,6 +1172,15 @@ fn xlsx_to_csv(input: &ToolInput) -> Result<ToolOutput, ToolError> {
                 cells.entry(row).or_default().insert(column, value);
             }
         }
+        drop(reader);
+        // Programs that write a workbook without opening it in Excel leave formulas with no saved result.
+        let mut unsolved = 0;
+        if let Ok(mut reader) = book.worksheet_cells_reader(sheet) {
+            while let Some(cell) = reader.next_formula().map_err(|e| unreadable(&e))? {
+                let (row, column) = cell.get_position();
+                unsolved += (!cell.get_value().is_empty() && !cells.get(&row).is_some_and(|r| r.contains_key(&column))) as usize;
+            }
+        }
         let height = cells.keys().next_back().map_or(0, |r| *r as usize + 1);
         let width = cells.values().filter_map(|r| r.keys().next_back()).max().map_or(0, |c| *c as usize + 1);
         if height.saturating_mul(width) > MAX_CELLS {
@@ -1189,7 +1198,8 @@ fn xlsx_to_csv(input: &ToolInput) -> Result<ToolOutput, ToolError> {
             name.push('_');
         }
         files.push(FilePayload { name: format!("{name}.csv"), mime: "text/csv".into(), bytes: write_rows(rows.iter(), delimiter)?.into_bytes() });
-        lines.push(format!("{sheet}: {height} rows, {width} columns"));
+        let note = if unsolved > 0 { format!(" (blank: {unsolved} formula cells with no saved result; open and save the file in Excel first)") } else { String::new() };
+        lines.push(format!("{sheet}: {height} rows, {width} columns{note}"));
     }
     if files.is_empty() {
         return Err(err("the workbook has no worksheets to convert"));
@@ -1352,14 +1362,16 @@ mod tests {
             ("xl/_rels/workbook.xml.rels", format!("<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"{rel}/worksheet\" Target=\"worksheets/sheet1.xml\"/></Relationships>")),
             ("xl/styles.xml", format!("<styleSheet {ns}><cellXfs count=\"2\"><xf numFmtId=\"0\"/><xf numFmtId=\"14\"/></cellXfs></styleSheet>")),
             // The declared size is a whole sheet, which must not be allocated.
-            ("xl/worksheets/sheet1.xml", format!("<worksheet {ns}><dimension ref=\"A1:XFD1048576\"/><sheetData><row r=\"2\"><c r=\"A2\" t=\"inlineStr\"><is><t>a,b</t></is></c><c r=\"C2\"><v>1.5</v></c></row><row r=\"3\"><c r=\"A3\" s=\"1\"><v>46023</v></c><c r=\"B3\" t=\"b\"><v>1</v></c></row></sheetData></worksheet>")),
+            ("xl/worksheets/sheet1.xml", format!("<worksheet {ns}><dimension ref=\"A1:XFD1048576\"/><sheetData><row r=\"2\"><c r=\"A2\" t=\"inlineStr\"><is><t>a,b</t></is></c><c r=\"C2\"><v>1.5</v></c><c r=\"D2\"><f>1+1</f></c></row><row r=\"3\"><c r=\"A3\" s=\"1\"><v>46023</v></c><c r=\"B3\" t=\"b\"><v>1</v></c></row></sheetData></worksheet>")),
         ] {
             zip.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
             zip.write_all(body.as_bytes()).unwrap();
         }
         let bytes = zip.finish().unwrap().into_inner();
         let run = |bytes: Vec<u8>, sheet: &str| ToolRegistry::new().execute("xlsx-to-csv", ToolInput::default().with_param("sheet", sheet).with_file(FilePayload { name: "b.xlsx".into(), mime: XLSX.into(), bytes }));
-        let file = run(bytes.clone(), "").unwrap().files.remove(0);
+        let mut output = run(bytes.clone(), "").unwrap();
+        assert!(output.text.unwrap().contains("1 formula cells"));
+        let file = output.files.remove(0);
         assert_eq!((file.name.as_str(), String::from_utf8(file.bytes).unwrap().as_str()), ("b-My Data.csv", ",,\n\"a,b\",,1.5\n2026-01-01,TRUE,\n"));
         assert!(run(bytes, "Other").is_err());
         assert!(run(b"not a zip".to_vec(), "").is_err());
