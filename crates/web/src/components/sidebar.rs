@@ -109,7 +109,7 @@ pub fn Sidebar(state: AppState) -> impl IntoView {
                     <Show when=move || !collapsed.get()>
                         <div class="min-w-0">
                             <div class="font-bold tracking-tight text-sm leading-tight truncate">"FERRISKIT"</div>
-                            <div class="text-xs font-mono text-stone-500 dark:text-stone-400 leading-tight">"fk · v0.2"</div>
+                            <div class="text-xs font-mono text-stone-500 dark:text-stone-400 leading-tight">"fk · v0.3"</div>
                         </div>
                     </Show>
                 </button>
@@ -139,7 +139,7 @@ pub fn Sidebar(state: AppState) -> impl IntoView {
                     <span class="flex items-center gap-2 truncate">
                         <span>"⌕"</span>
                         <Show when=move || !collapsed.get()>
-                            <span class="truncate">"Search 62 tools..."</span>
+                            <span class="truncate">{format!("Search {total_tools} tools...")}</span>
                         </Show>
                     </span>
                     <Show when=move || !collapsed.get()>

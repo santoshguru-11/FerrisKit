@@ -192,7 +192,7 @@ pub fn CommandPalette(state: AppState) -> impl IntoView {
                         </div>
                         <span class="flex items-center gap-1.5">
                             <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-                            <span>"62 pure-Rust tools · 12 categories · runs locally"</span>
+                            <span>{format!("{} pure-Rust tools · 12 categories · runs locally", ToolRegistry::new().all().len())}</span>
                         </span>
                     </div>
                 </div>

@@ -221,7 +221,7 @@ fn run_tool_command(registry: &ToolRegistry, sub_name: &str, matches: &ArgMatche
     });
     let is_binary_tool = has_required_file || (has_optional_file && !paths.is_empty());
 
-    if meta.id == "text-diff" || meta.id == "json-diff" {
+    if matches!(meta.id, "text-diff" | "json-diff" | "config-diff") {
         if let Some(text) = matches.get_one::<String>("text") {
             input.text = Some(text.clone());
         } else if let Some(first) = paths.first() {
