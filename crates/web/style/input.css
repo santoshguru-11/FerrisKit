@@ -1,0 +1,27 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html, body {
+    margin: 0;
+    padding: 0;
+    min-height: 100%;
+  }
+}
+
+.fk-prose h1 { @apply text-2xl font-bold mt-1 mb-3 tracking-tight; }
+.fk-prose h2 { @apply text-xl font-semibold mt-5 mb-2.5 tracking-tight; }
+.fk-prose h3 { @apply text-lg font-semibold mt-4 mb-2; }
+.fk-prose p { @apply my-2.5 leading-relaxed; }
+.fk-prose ul { @apply list-disc pl-6 my-2.5 space-y-1; }
+.fk-prose ol { @apply list-decimal pl-6 my-2.5 space-y-1; }
+.fk-prose blockquote { @apply border-l-4 border-orange-500 pl-4 italic text-stone-600 dark:text-stone-400 my-3; }
+.fk-prose code { @apply font-mono text-xs px-1.5 py-0.5 rounded bg-stone-200/80 dark:bg-stone-800; }
+.fk-prose pre { @apply font-mono text-xs p-3.5 rounded-lg bg-stone-900 text-stone-100 overflow-x-auto my-3; }
+.fk-prose pre code { @apply bg-transparent p-0 text-inherit; }
+.fk-prose table { @apply w-full border-collapse my-3 text-sm; }
+.fk-prose th, .fk-prose td { @apply border border-stone-300 dark:border-stone-700 px-3 py-1.5 text-left; }
+.fk-prose th { @apply bg-stone-100 dark:bg-stone-800/80 font-semibold; }
+.fk-prose a { @apply text-orange-600 dark:text-orange-400 underline; }
+.fk-prose hr { @apply border-stone-200 dark:border-stone-800 my-4; }

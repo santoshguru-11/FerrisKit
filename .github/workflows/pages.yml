@@ -1,0 +1,71 @@
+name: Deploy FerrisKit to GitHub Pages
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Rust (stable + wasm32)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Tailwind CSS dependencies
+        run: npm --prefix crates/web install --no-audit --no-fund
+
+      - name: Install Trunk
+        run: |
+          mkdir -p "$HOME/.cargo/bin"
+          TRUNK_URL=$(curl -fsSL https://api.github.com/repos/trunk-rs/trunk/releases/latest \
+            | jq -r '.assets[] | select(.name | test("trunk-x86_64-unknown-linux-gnu\\.tar\\.gz$")) | .browser_download_url' \
+            | head -n1)
+          curl -fsSL "$TRUNK_URL" | tar -xz -C "$HOME/.cargo/bin"
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      - name: Build FerrisKit Web (Release WASM)
+        run: |
+          trunk build --release --config crates/web/Trunk.toml --public-url "/${{ github.event.repository.name }}/"
+          cp crates/web/dist/index.html crates/web/dist/404.html
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: crates/web/dist
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

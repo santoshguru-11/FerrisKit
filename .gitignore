@@ -1,0 +1,6 @@
+/target
+crates/web/dist
+crates/web/node_modules
+crates/web/style/output.css
+**/*.rs.bk
+.DS_Store

@@ -1,0 +1,22 @@
+[package]
+name = "ferriskit-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Pure-Rust core utility engine for FerrisKit (native + wasm32)"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+serde_yaml.workspace = true
+toml.workspace = true
+base64.workspace = true
+percent-encoding.workspace = true
+pulldown-cmark.workspace = true
+similar.workspace = true
+sha2.workspace = true
+hex.workspace = true
+uuid.workspace = true
+image.workspace = true
+lopdf.workspace = true
+thiserror.workspace = true

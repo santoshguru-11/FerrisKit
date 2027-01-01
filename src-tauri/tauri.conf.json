@@ -1,0 +1,36 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "FerrisKit",
+  "version": "0.1.0",
+  "identifier": "dev.ferriskit.app",
+  "build": {
+    "beforeDevCommand": "trunk serve --config crates/web/Trunk.toml",
+    "devUrl": "http://127.0.0.1:8080",
+    "beforeBuildCommand": "trunk build --release --config crates/web/Trunk.toml",
+    "frontendDist": "../crates/web/dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "FerrisKit",
+        "width": 1280,
+        "height": 840,
+        "minWidth": 900,
+        "minHeight": 640,
+        "resizable": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/icon.png"
+    ]
+  }
+}

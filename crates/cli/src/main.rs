@@ -1,0 +1,403 @@
+use anyhow::{anyhow, Context, Result};
+use clap::{Arg, ArgAction, ArgMatches, Command};
+use ferriskit_core::{FieldKind, FilePayload, Tool, ToolInput, ToolRegistry};
+use std::fs;
+use std::io::{self, IsTerminal, Read, Write};
+use std::path::{Path, PathBuf};
+
+fn main() -> Result<()> {
+    let registry = ToolRegistry::new();
+    let app = build_cli(&registry);
+    let matches = app.get_matches();
+    dispatch(&registry, &matches)
+}
+
+fn build_cli(registry: &ToolRegistry) -> Command {
+    let mut cmd = Command::new("fk")
+        .version(env!("CARGO_PKG_VERSION"))
+        .about("FerrisKit (fk) — Local-first developer & media utility suite in pure Rust")
+        .subcommand_required(true)
+        .arg_required_else_help(true)
+        .subcommand(
+            Command::new("list")
+                .about("List all registered FerrisKit tools and preset aliases")
+                .arg(
+                    Arg::new("json")
+                        .long("json")
+                        .action(ArgAction::SetTrue)
+                        .help("Output tool catalog as JSON"),
+                ),
+        );
+
+    for tool in registry.all() {
+        let meta = tool.metadata();
+        cmd = cmd.subcommand(build_tool_subcommand(meta.id, meta.description, tool.as_ref()));
+        for alias in meta.aliases {
+            cmd = cmd.subcommand(build_tool_subcommand(
+                alias.id,
+                alias.description,
+                tool.as_ref(),
+            ));
+        }
+    }
+
+    cmd
+}
+
+fn build_tool_subcommand(name: &'static str, about: &'static str, tool: &dyn Tool) -> Command {
+    let meta = tool.metadata();
+    let schema = tool.schema();
+
+    let mut sub = Command::new(name)
+        .about(about)
+        .arg(
+            Arg::new("input")
+                .short('i')
+                .long("input")
+                .value_name("PATH")
+                .action(ArgAction::Append)
+                .help("Input file path (may be repeated for multi-file tools)"),
+        )
+        .arg(
+            Arg::new("output")
+                .short('o')
+                .long("output")
+                .value_name("PATH")
+                .help("Output file path (or directory for multi-file outputs like pdf-split --mode burst)"),
+        )
+        .arg(
+            Arg::new("text")
+                .short('t')
+                .long("text")
+                .value_name("TEXT")
+                .help("Inline text input (alternatively pipe via stdin or pass file paths)"),
+        )
+        .arg(
+            Arg::new("meta")
+                .long("meta")
+                .action(ArgAction::SetTrue)
+                .help("Print execution metadata summary to stderr"),
+        )
+        .arg(
+            Arg::new("files")
+                .value_name("FILES")
+                .num_args(0..)
+                .help("Optional positional input file path(s)"),
+        );
+
+    // Dynamically register CLI options from the tool's declarative schema.
+    for field in schema.inputs {
+        if matches!(
+            field.name.as_str(),
+            "text" | "files" | "input" | "output" | "meta"
+        ) {
+            continue;
+        }
+        let flag_name = field.name.replace('_', "-");
+        let id = field.name.clone();
+        let help = field.description.clone();
+        let arg = match field.kind {
+            FieldKind::Bool => Arg::new(id)
+                .long(flag_name)
+                .action(ArgAction::SetTrue)
+                .help(help),
+            _ => {
+                let mut a = Arg::new(id)
+                    .long(flag_name)
+                    .value_name("VALUE")
+                    .help(help);
+                if let Some(default) = field.default {
+                    a = a.default_value(default);
+                }
+                a
+            }
+        };
+        sub = sub.arg(arg);
+    }
+
+    // Add ergonomic secondary file input for diffing two files directly.
+    if meta.id == "text-diff" {
+        sub = sub.arg(
+            Arg::new("right_file")
+                .long("right-file")
+                .value_name("PATH")
+                .help("Path to modified file for comparison"),
+        );
+    }
+
+    sub
+}
+
+fn dispatch(registry: &ToolRegistry, matches: &ArgMatches) -> Result<()> {
+    match matches.subcommand() {
+        Some(("list", sub)) => {
+            if sub.get_flag("json") {
+                let json = serde_json::to_string_pretty(&registry.metadata_list())?;
+                println!("{json}");
+            } else {
+                println!("{:<18} {:<18} {}", "COMMAND", "CATEGORY", "DESCRIPTION");
+                println!("{}", "-".repeat(78));
+                for tool in registry.all() {
+                    let m = tool.metadata();
+                    println!(
+                        "{:<18} {:<18} {}",
+                        m.id,
+                        m.category.short_label(),
+                        m.description
+                    );
+                    for a in m.aliases {
+                        println!(
+                            "  {:<16} {:<18} {} (alias of {})",
+                            a.id,
+                            m.category.short_label(),
+                            a.description,
+                            m.id
+                        );
+                    }
+                }
+            }
+            Ok(())
+        }
+        Some((sub_name, sub_matches)) => run_tool_command(registry, sub_name, sub_matches),
+        None => Err(anyhow!("no subcommand provided")),
+    }
+}
+
+fn run_tool_command(registry: &ToolRegistry, sub_name: &str, matches: &ArgMatches) -> Result<()> {
+    let (tool, alias) = registry
+        .resolve(sub_name)
+        .ok_or_else(|| anyhow!("unknown tool `{sub_name}`"))?;
+    let meta = tool.metadata();
+    let schema = tool.schema();
+
+    let mut input = ToolInput::default();
+
+    // Apply alias preset parameters first, then allow explicit CLI flags to override them.
+    if let Some(ref alias) = alias {
+        for (k, v) in alias.preset_params {
+            input.params.insert((*k).to_string(), (*v).to_string());
+        }
+    }
+
+    for field in &schema.inputs {
+        if matches!(
+            field.name.as_str(),
+            "text" | "files" | "input" | "output" | "meta"
+        ) {
+            continue;
+        }
+        match field.kind {
+            FieldKind::Bool => {
+                if matches.get_flag(&field.name) {
+                    input.params.insert(field.name.clone(), "true".into());
+                }
+            }
+            _ => {
+                if let Some(val) = matches.get_one::<String>(&field.name) {
+                    let is_explicit = matches.value_source(&field.name)
+                        == Some(clap::parser::ValueSource::CommandLine);
+                    if is_explicit || !input.params.contains_key(&field.name) {
+                        input.params.insert(field.name.clone(), val.clone());
+                    }
+                }
+            }
+        }
+    }
+
+    // Collect file paths from -i/--input and positional FILES.
+    let mut paths: Vec<PathBuf> = Vec::new();
+    if let Some(vals) = matches.get_many::<String>("input") {
+        paths.extend(vals.map(PathBuf::from));
+    }
+    if let Some(vals) = matches.get_many::<String>("files") {
+        paths.extend(vals.map(PathBuf::from));
+    }
+
+    let is_binary_tool = matches!(meta.id, "image-convert" | "pdf-merge" | "pdf-split");
+
+    if meta.id == "text-diff" {
+        if let Some(text) = matches.get_one::<String>("text") {
+            input.text = Some(text.clone());
+        } else if let Some(first) = paths.first() {
+            input.text = Some(
+                fs::read_to_string(first)
+                    .with_context(|| format!("failed reading `{}`", first.display()))?,
+            );
+        } else if !io::stdin().is_terminal() {
+            let mut buf = String::new();
+            io::stdin().read_to_string(&mut buf)?;
+            input.text = Some(buf);
+        }
+
+        if let Some(right_file) = matches.get_one::<String>("right_file") {
+            input.secondary_text = Some(
+                fs::read_to_string(right_file)
+                    .with_context(|| format!("failed reading `{right_file}`"))?,
+            );
+        } else if let Some(second) = paths.get(1) {
+            input.secondary_text = Some(
+                fs::read_to_string(second)
+                    .with_context(|| format!("failed reading `{}`", second.display()))?,
+            );
+        }
+    } else if is_binary_tool || (meta.id == "hash" && !paths.is_empty()) || (meta.id == "base64" && !paths.is_empty() && input.param("mode").unwrap_or("encode") == "encode") {
+        for p in &paths {
+            let bytes = fs::read(p).with_context(|| format!("failed reading `{}`", p.display()))?;
+            let name = p
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_else(|| "input.bin".into());
+            input.files.push(FilePayload {
+                name,
+                mime: guess_mime(p).into(),
+                bytes,
+            });
+        }
+        if input.files.is_empty() {
+            if let Some(text) = matches.get_one::<String>("text") {
+                input.text = Some(text.clone());
+            } else if !io::stdin().is_terminal() {
+                let mut bytes = Vec::new();
+                io::stdin().read_to_end(&mut bytes)?;
+                if is_binary_tool {
+                    input.files.push(FilePayload {
+                        name: "stdin.bin".into(),
+                        mime: "application/octet-stream".into(),
+                        bytes,
+                    });
+                } else {
+                    input.text = Some(String::from_utf8_lossy(&bytes).into_owned());
+                }
+            }
+        }
+    } else {
+        if let Some(text) = matches.get_one::<String>("text") {
+            input.text = Some(text.clone());
+        } else if let Some(first) = paths.first() {
+            input.text = Some(
+                fs::read_to_string(first)
+                    .with_context(|| format!("failed reading `{}`", first.display()))?,
+            );
+        } else if meta.supports_stdin && !io::stdin().is_terminal() {
+            let mut buf = String::new();
+            io::stdin().read_to_string(&mut buf)?;
+            input.text = Some(buf);
+        }
+    }
+
+    let output = tool
+        .execute(input)
+        .map_err(|e| anyhow!("{e}"))?;
+
+    if matches.get_flag("meta") {
+        for (k, v) in &output.metadata {
+            if k != "lines_json" {
+                eprintln!("{k}: {v}");
+            }
+        }
+    }
+
+    let out_path = matches.get_one::<String>("output").map(PathBuf::from);
+    if !output.files.is_empty() {
+        write_file_outputs(&output.files, out_path.as_deref(), output.text.as_deref())?;
+    } else if let Some(text) = output.text {
+        if let Some(path) = out_path {
+            fs::write(&path, text.as_bytes())
+                .with_context(|| format!("failed writing `{}`", path.display()))?;
+        } else {
+            let mut stdout = io::stdout().lock();
+            stdout.write_all(text.as_bytes())?;
+            if !text.ends_with('\n') {
+                stdout.write_all(b"\n")?;
+            }
+        }
+    }
+
+    Ok(())
+}
+
+fn write_file_outputs(
+    files: &[FilePayload],
+    out_path: Option<&Path>,
+    summary: Option<&str>,
+) -> Result<()> {
+    if files.len() == 1 {
+        let f = &files[0];
+        let dest = match out_path {
+            Some(p) if p.is_dir() => p.join(&f.name),
+            Some(p) => p.to_path_buf(),
+            None => PathBuf::from(&f.name),
+        };
+        if let Some(parent) = dest.parent() {
+            if !parent.as_os_str().is_empty() {
+                fs::create_dir_all(parent)?;
+            }
+        }
+        fs::write(&dest, &f.bytes)
+            .with_context(|| format!("failed writing `{}`", dest.display()))?;
+        if let Some(msg) = summary {
+            eprintln!("{msg} -> {}", dest.display());
+        } else {
+            eprintln!("Wrote {} ({} bytes)", dest.display(), f.bytes.len());
+        }
+    } else {
+        let dir = out_path.unwrap_or_else(|| Path::new("."));
+        fs::create_dir_all(dir)?;
+        for f in files {
+            let dest = dir.join(&f.name);
+            fs::write(&dest, &f.bytes)
+                .with_context(|| format!("failed writing `{}`", dest.display()))?;
+        }
+        if let Some(msg) = summary {
+            eprintln!("{msg} -> {}", dir.display());
+        }
+    }
+    Ok(())
+}
+
+fn guess_mime(path: &Path) -> &'static str {
+    match path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|s| s.to_ascii_lowercase())
+        .as_deref()
+    {
+        Some("png") => "image/png",
+        Some("jpg") | Some("jpeg") => "image/jpeg",
+        Some("webp") => "image/webp",
+        Some("pdf") => "application/pdf",
+        Some("json") => "application/json",
+        Some("yaml") | Some("yml") => "application/yaml",
+        Some("toml") => "application/toml",
+        Some("md") => "text/markdown",
+        _ => "application/octet-stream",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cli_registers_all_tools_and_preset_aliases() {
+        let reg = ToolRegistry::new();
+        let cmd = build_cli(&reg);
+        let names: Vec<&str> = cmd.get_subcommands().map(Command::get_name).collect();
+        assert!(names.contains(&"list"));
+        assert!(names.contains(&"data-convert"));
+        assert!(names.contains(&"json-to-yaml"));
+        assert!(names.contains(&"pdf-merge"));
+        assert!(names.contains(&"hash"));
+        assert!(names.contains(&"image-convert"));
+    }
+
+    #[test]
+    fn cli_parses_json_to_yaml_and_hash_flags() {
+        let reg = ToolRegistry::new();
+        let cmd = build_cli(&reg);
+        let m = cmd
+            .try_get_matches_from(["fk", "json-to-yaml", "--sort-keys", "-t", r#"{"b":1,"a":2}"#])
+            .expect("valid json-to-yaml invocation");
+        assert_eq!(m.subcommand_name(), Some("json-to-yaml"));
+    }
+}

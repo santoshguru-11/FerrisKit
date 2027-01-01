@@ -1,0 +1,16 @@
+[package]
+name = "ferriskit-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "FerrisKit CLI binary (fk) exposing all ferriskit-core tools"
+
+[[bin]]
+name = "fk"
+path = "src/main.rs"
+
+[dependencies]
+ferriskit-core.workspace = true
+clap.workspace = true
+anyhow.workspace = true
+serde_json.workspace = true

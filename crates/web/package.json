@@ -1,0 +1,7 @@
+{
+  "name": "ferriskit-web-styles",
+  "private": true,
+  "devDependencies": {
+    "tailwindcss": "^3.4.17"
+  }
+}
