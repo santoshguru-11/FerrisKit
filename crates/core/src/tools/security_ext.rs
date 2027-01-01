@@ -147,7 +147,7 @@ fn current_unix_secs() -> u64 {
         .unwrap_or(0)
 }
 
-fn decode_base32(input: &str) -> Result<Vec<u8>, ToolError> {
+pub(super) fn decode_base32(input: &str) -> Result<Vec<u8>, ToolError> {
     let mut buffer: u32 = 0;
     let mut bits_left: u8 = 0;
     let mut out = Vec::new();
@@ -341,10 +341,7 @@ fn wrap_pem(label: &str, der: &[u8]) -> String {
 }
 
 fn csprng_32() -> [u8; 32] {
-    let mut out = [0u8; 32];
-    out[..16].copy_from_slice(Uuid::new_v4().as_bytes());
-    out[16..].copy_from_slice(Uuid::new_v4().as_bytes());
-    out
+    super::util::random_bytes()
 }
 
 pub struct X509DecodeTool;

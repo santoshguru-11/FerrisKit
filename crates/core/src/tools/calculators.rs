@@ -11,8 +11,8 @@ impl Tool for UnitConvertTool {
             id: "unit-convert",
             name: "Unit Converter",
             category: ToolCategory::Calculators,
-            description: "Convert across Length, Mass, Temperature, Data Storage (B/KB/MB/GB/TB), Speed, and Time units.",
-            keywords: &["unit", "convert", "length", "temperature", "bytes", "mb", "gb", "kg", "miles"],
+            description: "Convert across Length, Mass, Temperature, Data Storage (B/KB/MB/GB/TB), Speed, Time, Area, and Volume units.",
+            keywords: &["unit", "convert", "length", "temperature", "bytes", "mb", "gb", "kg", "miles", "area", "volume", "acres", "litres"],
             aliases: &[],
             supports_stdin: true,
             heavy_native: false,
@@ -23,8 +23,8 @@ impl Tool for UnitConvertTool {
     fn schema(&self) -> ToolSchema {
         ToolSchema {
             inputs: vec![
-                FieldSpec::new("category", "Measurement Group", "Choose unit family", FieldKind::Select { options: vec!["data".into(), "length".into(), "mass".into(), "temperature".into(), "speed".into(), "time".into()] }, false, Some("data")),
-                FieldSpec::new("from", "From Unit", "e.g. mb, gb, km, mi, kg, lb, c, f, k, mps, kmh, mph, sec, min, hr", FieldKind::Text, false, Some("mb")),
+                FieldSpec::new("category", "Measurement Group", "Choose unit family", FieldKind::Select { options: vec!["data".into(), "length".into(), "mass".into(), "temperature".into(), "speed".into(), "time".into(), "area".into(), "volume".into()] }, false, Some("data")),
+                FieldSpec::new("from", "From Unit", "e.g. mb, gb, km, mi, kg, lb, c, f, k, mps, kmh, mph, sec, min, hr. Area: m2, km2, ha, acre, ft2. Volume: ml, l, m3, tsp, cup, gal", FieldKind::Text, false, Some("mb")),
             ],
             outputs: vec![FieldSpec::new("text", "Converted Table", "All equivalent values in this unit family", FieldKind::MultilineText, true, None)],
         }
@@ -117,10 +117,52 @@ impl Tool for UnitConvertTool {
                     secs * 1000.0, secs, secs / 60.0, secs / 3600.0, secs / 86400.0
                 )
             }
+            "area" => convert_by_factor(val, &from, AREA)?,
+            "volume" => convert_by_factor(val, &from, VOLUME)?,
             other => return Err(ToolError::UnsupportedFormat(format!("unsupported unit category `{other}`"))),
         };
         Ok(ToolOutput::text_only(out).with_meta("category", cat))
     }
+}
+
+/// Label, accepted names, and size in the base unit (square metres or litres).
+type Units = &'static [(&'static str, &'static [&'static str], f64)];
+
+const AREA: Units = &[
+    ("Square centimetres", &["cm2", "sqcm"], 0.0001),
+    ("Square metres", &["m2", "sqm"], 1.0),
+    ("Hectares", &["ha", "hectare", "hectares"], 10_000.0),
+    ("Square kilometres", &["km2", "sqkm"], 1_000_000.0),
+    ("Square inches", &["in2", "sqin"], 0.00064516),
+    ("Square feet", &["ft2", "sqft"], 0.09290304),
+    ("Square yards", &["yd2", "sqyd"], 0.83612736),
+    ("Acres", &["ac", "acre", "acres"], 4046.8564224),
+    ("Square miles", &["mi2", "sqmi"], 2_589_988.110336),
+];
+
+const VOLUME: Units = &[
+    ("Millilitres", &["ml", "cc", "cm3"], 0.001),
+    ("Litres", &["l", "litre", "liter", "litres", "liters"], 1.0),
+    ("Cubic metres", &["m3"], 1000.0),
+    ("Teaspoons (US)", &["tsp"], 0.00492892159375),
+    ("Tablespoons (US)", &["tbsp"], 0.01478676478125),
+    ("Fluid ounces (US)", &["floz", "fl-oz"], 0.0295735295625),
+    ("Cups (US)", &["cup", "cups"], 0.2365882365),
+    ("Pints (US)", &["pt", "pint"], 0.473176473),
+    ("Quarts (US)", &["qt", "quart"], 0.946352946),
+    ("Gallons (US)", &["gal", "gallon", "gallons"], 3.785411784),
+    ("Gallons (UK)", &["ukgal", "impgal"], 4.54609),
+    ("Cubic feet", &["ft3"], 28.316846592),
+];
+
+fn convert_by_factor(value: f64, from: &str, units: Units) -> Result<String, ToolError> {
+    if !value.is_finite() {
+        return Err(ToolError::InvalidInput("enter a valid numeric value".into()));
+    }
+    let names = || units.iter().map(|u| u.1[0]).collect::<Vec<_>>().join(", ");
+    let unit = units.iter().find(|u| u.1.contains(&from)).ok_or_else(|| ToolError::InvalidInput(format!("unknown unit `{from}`; use one of {}", names())))?;
+    let rows: Vec<(&str, String)> = units.iter().map(|u| (u.0, super::util::plain(value * unit.2 / u.2))).collect();
+    Ok(super::util::report(&rows))
 }
 
 pub struct TimestampConvertTool;

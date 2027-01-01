@@ -16,6 +16,11 @@ const IMAGE_ALIASES: &[ToolAlias] = &[
     ToolAlias { id: "webp-to-png", description: "Convert WebP image to PNG", preset_params: &[("format", "png")] },
 ];
 
+/// MIME types every image tool can decode (animated GIFs use their first frame).
+pub(crate) fn image_accept() -> Vec<String> {
+    ["image/png", "image/jpeg", "image/webp", "image/gif", "image/bmp", "image/tiff"].map(String::from).to_vec()
+}
+
 pub struct ImageConvertTool;
 
 impl Tool for ImageConvertTool {
@@ -36,19 +41,19 @@ impl Tool for ImageConvertTool {
     fn schema(&self) -> ToolSchema {
         ToolSchema {
             inputs: vec![
-                FieldSpec::new("files", "Source Image", "PNG, JPEG, or WebP image file", FieldKind::File { accept: vec!["image/png".into(), "image/jpeg".into(), "image/webp".into()] }, true, None),
+                FieldSpec::new("files", "Source Image", "PNG, JPEG, or WebP image file", FieldKind::File { accept: image_accept() }, true, None),
                 FieldSpec::new("format", "Target Format", "Output image format (png, jpeg, webp)", FieldKind::Select { options: vec!["webp".into(), "png".into(), "jpeg".into()] }, false, Some("webp")),
                 FieldSpec::new("width", "Width (px)", "Optional target width in pixels", FieldKind::Number, false, None),
                 FieldSpec::new("height", "Height (px)", "Optional target height in pixels", FieldKind::Number, false, None),
                 FieldSpec::new("keep_aspect", "Preserve Aspect Ratio", "Keep original aspect ratio when resizing", FieldKind::Bool, false, Some("true")),
                 FieldSpec::new("quality", "JPEG Quality (1-100)", "Compression quality for JPEG output", FieldKind::Number, false, Some("85")),
             ],
-            outputs: vec![FieldSpec::new("file", "Converted Image", "Converted image binary output", FieldKind::File { accept: vec!["image/png".into(), "image/jpeg".into(), "image/webp".into()] }, true, None)],
+            outputs: vec![FieldSpec::new("file", "Converted Image", "Converted image binary output", FieldKind::File { accept: image_accept() }, true, None)],
         }
     }
 
     fn execute(&self, input: ToolInput) -> Result<ToolOutput, ToolError> {
-        let file = input.files.first().ok_or_else(|| ToolError::InvalidInput("provide an input image file (PNG, JPEG, or WebP)".into()))?;
+        let file = input.files.first().ok_or_else(|| ToolError::InvalidInput("provide an input image file (PNG, JPEG, WebP, GIF, BMP, or TIFF)".into()))?;
         if file.bytes.is_empty() {
             return Err(ToolError::InvalidInput("input image file is empty".into()));
         }
@@ -117,7 +122,7 @@ impl Tool for ImageTransformTool {
     fn schema(&self) -> ToolSchema {
         ToolSchema {
             inputs: vec![
-                FieldSpec::new("files", "Source Image", "PNG, JPEG, or WebP file", FieldKind::File { accept: vec!["image/png".into(), "image/jpeg".into(), "image/webp".into()] }, true, None),
+                FieldSpec::new("files", "Source Image", "PNG, JPEG, WebP, GIF, BMP, or TIFF file", FieldKind::File { accept: image_accept() }, true, None),
                 FieldSpec::new("rotate", "Rotate", "Clockwise rotation angle", FieldKind::Select { options: vec!["0".into(), "90".into(), "180".into(), "270".into()] }, false, Some("90")),
                 FieldSpec::new("flip", "Flip", "Optional mirror flip", FieldKind::Select { options: vec!["none".into(), "horizontal".into(), "vertical".into()] }, false, Some("none")),
                 FieldSpec::new("crop_w", "Crop Width (optional)", "Target crop width in px", FieldKind::Number, false, None),
@@ -164,8 +169,8 @@ impl Tool for ImageFilterTool {
             id: "image-filter",
             name: "Image Filters & Effects",
             category: ToolCategory::Images,
-            description: "Apply grayscale, Gaussian blur, color invert, brightness, or contrast adjustments locally.",
-            keywords: &["image", "filter", "grayscale", "blur", "invert", "brightness", "contrast"],
+            description: "Apply grayscale, Gaussian blur, color invert, brightness, contrast, sepia, sharpen, hue shift, posterize, threshold, or vignette effects locally.",
+            keywords: &["image", "filter", "grayscale", "blur", "invert", "brightness", "contrast", "sepia", "sharpen", "hue", "posterize", "threshold", "vignette"],
             aliases: &[],
             supports_stdin: false,
             heavy_native: true,
@@ -176,9 +181,9 @@ impl Tool for ImageFilterTool {
     fn schema(&self) -> ToolSchema {
         ToolSchema {
             inputs: vec![
-                FieldSpec::new("files", "Source Image", "PNG, JPEG, or WebP file", FieldKind::File { accept: vec!["image/png".into(), "image/jpeg".into(), "image/webp".into()] }, true, None),
-                FieldSpec::new("effect", "Effect", "Filter to apply", FieldKind::Select { options: vec!["grayscale".into(), "invert".into(), "blur".into(), "brighten".into(), "contrast".into()] }, false, Some("grayscale")),
-                FieldSpec::new("strength", "Intensity", "Blur sigma or brighten/contrast delta (default 15)", FieldKind::Number, false, Some("15")),
+                FieldSpec::new("files", "Source Image", "PNG, JPEG, WebP, GIF, BMP, or TIFF file", FieldKind::File { accept: image_accept() }, true, None),
+                FieldSpec::new("effect", "Effect", "Filter to apply", FieldKind::Select { options: ["grayscale", "invert", "blur", "brighten", "contrast", "sepia", "sharpen", "hue-shift", "posterize", "threshold", "vignette"].map(String::from).to_vec() }, false, Some("grayscale")),
+                FieldSpec::new("strength", "Intensity", "Blur sigma, brighten/contrast delta, hue degrees, posterize levels (2-64), threshold cut-off (0-255), or sepia/sharpen/vignette percent. Blank picks a sensible value per effect", FieldKind::Number, false, None),
             ],
             outputs: vec![FieldSpec::new("file", "Filtered Image", "Resulting PNG image", FieldKind::File { accept: vec!["image/png".into()] }, true, None)],
         }
@@ -188,13 +193,58 @@ impl Tool for ImageFilterTool {
         let file = input.files.first().ok_or_else(|| ToolError::InvalidInput("provide an input image file".into()))?;
         let mut img = image::load_from_memory(&file.bytes).map_err(|e| ToolError::ProcessingError(e.to_string()))?;
         let effect = input.param("effect").unwrap_or("grayscale");
-        let strength = input.param_f64("strength", 15.0)?;
+        let default_strength = match effect {
+            "sepia" | "sharpen" => 100.0,
+            "hue-shift" => 90.0,
+            "posterize" => 4.0,
+            "threshold" => 128.0,
+            "vignette" => 60.0,
+            _ => 15.0,
+        };
+        let strength = input.param_f64("strength", default_strength)?;
         match effect {
             "grayscale" => img = img.grayscale(),
             "invert" => img.invert(),
             "blur" => img = img.blur((strength as f32).clamp(0.5, 30.0)),
             "brighten" => img = img.brighten((strength as i32).clamp(-100, 100)),
             "contrast" => img = img.adjust_contrast((strength as f32).clamp(-100.0, 100.0)),
+            "hue-shift" => img = img.huerotate((strength as i32).rem_euclid(360)),
+            "sharpen" => img = img.unsharpen((strength as f32 / 50.0).clamp(0.2, 10.0), 0),
+            "sepia" | "posterize" | "threshold" | "vignette" => {
+                let mut rgba = img.to_rgba8();
+                let (w, h) = rgba.dimensions();
+                let (cx, cy) = ((w as f64 - 1.0) / 2.0, (h as f64 - 1.0) / 2.0);
+                let radius_sq = (cx * cx + cy * cy).max(1.0);
+                let amount = (strength / 100.0).clamp(0.0, 1.0);
+                let step = 255.0 / (strength.round().clamp(2.0, 64.0) - 1.0);
+                for (x, y, p) in rgba.enumerate_pixels_mut() {
+                    let [r, g, b] = [p[0] as f64, p[1] as f64, p[2] as f64];
+                    let out = match effect {
+                        "sepia" => {
+                            let tone = [
+                                0.393 * r + 0.769 * g + 0.189 * b,
+                                0.349 * r + 0.686 * g + 0.168 * b,
+                                0.272 * r + 0.534 * g + 0.131 * b,
+                            ];
+                            [r + (tone[0] - r) * amount, g + (tone[1] - g) * amount, b + (tone[2] - b) * amount]
+                        }
+                        "posterize" => [r, g, b].map(|c| (c / step).round() * step),
+                        "threshold" => {
+                            let luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+                            [if luma >= strength { 255.0 } else { 0.0 }; 3]
+                        }
+                        _ => {
+                            let d_sq = (x as f64 - cx).powi(2) + (y as f64 - cy).powi(2);
+                            let k = 1.0 - amount * d_sq / radius_sq;
+                            [r * k, g * k, b * k]
+                        }
+                    };
+                    for (i, c) in out.iter().enumerate() {
+                        p[i] = c.round().clamp(0.0, 255.0) as u8;
+                    }
+                }
+                img = DynamicImage::ImageRgba8(rgba);
+            }
             other => return Err(ToolError::UnsupportedFormat(format!("unsupported filter `{other}`"))),
         }
         let bytes = encode_image(&img, "png", 90)?;
@@ -224,7 +274,7 @@ impl Tool for ImageInfoTool {
 
     fn schema(&self) -> ToolSchema {
         ToolSchema {
-            inputs: vec![FieldSpec::new("files", "Image File", "PNG, JPEG, or WebP file", FieldKind::File { accept: vec!["image/png".into(), "image/jpeg".into(), "image/webp".into()] }, true, None)],
+            inputs: vec![FieldSpec::new("files", "Image File", "PNG, JPEG, WebP, GIF, BMP, or TIFF file", FieldKind::File { accept: image_accept() }, true, None)],
             outputs: vec![FieldSpec::new("text", "Image Report", "Detected dimensions and properties", FieldKind::MultilineText, true, None)],
         }
     }
@@ -265,7 +315,7 @@ impl Tool for ImageBase64Tool {
 
     fn schema(&self) -> ToolSchema {
         ToolSchema {
-            inputs: vec![FieldSpec::new("files", "Image File", "PNG, JPEG, or WebP file", FieldKind::File { accept: vec!["image/png".into(), "image/jpeg".into(), "image/webp".into()] }, true, None)],
+            inputs: vec![FieldSpec::new("files", "Image File", "PNG, JPEG, WebP, GIF, BMP, or TIFF file", FieldKind::File { accept: image_accept() }, true, None)],
             outputs: vec![FieldSpec::new("text", "Data URI", "Base64 Data URI string", FieldKind::MultilineText, true, None)],
         }
     }
@@ -353,7 +403,7 @@ fn format_ext_mime(target: &str) -> Result<(&'static str, &'static str), ToolErr
     }
 }
 
-fn encode_image(img: &DynamicImage, ext: &str, quality: u8) -> Result<Vec<u8>, ToolError> {
+pub(crate) fn encode_image(img: &DynamicImage, ext: &str, quality: u8) -> Result<Vec<u8>, ToolError> {
     let mut out_bytes = Vec::new();
     match ext {
         "png" => img.write_to(&mut Cursor::new(&mut out_bytes), ImageFormat::Png).map_err(|e| ToolError::ProcessingError(format!("PNG encode failed: {e}")))?,

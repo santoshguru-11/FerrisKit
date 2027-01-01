@@ -1,4 +1,4 @@
-use anyhow::{anyhow, Context, Result};
+use anyhow::{anyhow, bail, Context, Result};
 use clap::{Arg, ArgAction, ArgMatches, Command};
 use ferriskit_core::{FieldKind, FilePayload, Tool, ToolInput, ToolRegistry};
 use std::fs;
@@ -45,8 +45,8 @@ fn build_cli(registry: &ToolRegistry) -> Command {
 }
 
 fn build_tool_subcommand(name: &'static str, about: &'static str, tool: &dyn Tool) -> Command {
-    let meta = tool.metadata();
     let schema = tool.schema();
+    let takes_second_file = schema.inputs.iter().any(|f| f.name == "right");
 
     let mut sub = Command::new(name)
         .about(about)
@@ -70,6 +70,7 @@ fn build_tool_subcommand(name: &'static str, about: &'static str, tool: &dyn Too
                 .short('t')
                 .long("text")
                 .value_name("TEXT")
+                .allow_hyphen_values(true)
                 .help("Inline text input (alternatively pipe via stdin or pass file paths)"),
         )
         .arg(
@@ -105,6 +106,7 @@ fn build_tool_subcommand(name: &'static str, about: &'static str, tool: &dyn Too
                 let mut a = Arg::new(id)
                     .long(flag_name)
                     .value_name("VALUE")
+                    .allow_hyphen_values(true)
                     .help(help);
                 if let Some(default) = field.default {
                     a = a.default_value(default);
@@ -116,12 +118,12 @@ fn build_tool_subcommand(name: &'static str, about: &'static str, tool: &dyn Too
     }
 
     // Add ergonomic secondary file input for diffing two files directly.
-    if meta.id == "text-diff" {
+    if takes_second_file {
         sub = sub.arg(
             Arg::new("right_file")
                 .long("right-file")
                 .value_name("PATH")
-                .help("Path to modified file for comparison"),
+                .help("Path to the second file (or pass it as the second positional file)"),
         );
     }
 
@@ -196,7 +198,9 @@ fn run_tool_command(registry: &ToolRegistry, sub_name: &str, matches: &ArgMatche
                 if let Some(val) = matches.get_one::<String>(&field.name) {
                     let is_explicit = matches.value_source(&field.name)
                         == Some(clap::parser::ValueSource::CommandLine);
-                    if is_explicit || !input.params.contains_key(&field.name) {
+                    // Never compare a real document with the sample shown in the web form.
+                    let is_sample = field.name == "right" && !is_explicit;
+                    if !is_sample && (is_explicit || !input.params.contains_key(&field.name)) {
                         input.params.insert(field.name.clone(), val.clone());
                     }
                 }
@@ -221,7 +225,7 @@ fn run_tool_command(registry: &ToolRegistry, sub_name: &str, matches: &ArgMatche
     });
     let is_binary_tool = has_required_file || (has_optional_file && !paths.is_empty());
 
-    if matches!(meta.id, "text-diff" | "json-diff" | "config-diff") {
+    if schema.inputs.iter().any(|f| f.name == "right") {
         if let Some(text) = matches.get_one::<String>("text") {
             input.text = Some(text.clone());
         } else if let Some(first) = paths.first() {
@@ -247,12 +251,23 @@ fn run_tool_command(registry: &ToolRegistry, sub_name: &str, matches: &ArgMatche
             );
         }
     } else if is_binary_tool || (meta.id == "hash" && !paths.is_empty()) || (meta.id == "base64" && !paths.is_empty() && input.param("mode").unwrap_or("encode") == "encode") {
+        // Files of the same name from different folders keep their folders, so results can tell them apart.
+        let mut seen = std::collections::HashSet::new();
+        let repeated = !paths.iter().all(|p| seen.insert(p.file_name()));
         for p in &paths {
             let bytes = fs::read(p).with_context(|| format!("failed reading `{}`", p.display()))?;
-            let name = p
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_else(|| "input.bin".into());
+            let normal: Vec<_> = p
+                .components()
+                .filter_map(|c| match c {
+                    std::path::Component::Normal(n) => Some(n.to_string_lossy()),
+                    _ => None,
+                })
+                .collect();
+            let name = match normal.last() {
+                Some(_) if repeated => normal.join("/"),
+                Some(name) => name.to_string(),
+                None => "input.bin".into(),
+            };
             input.files.push(FilePayload {
                 name,
                 mime: guess_mime(p).into(),
@@ -305,6 +320,21 @@ fn run_tool_command(registry: &ToolRegistry, sub_name: &str, matches: &ArgMatche
 
     let out_path = matches.get_one::<String>("output").map(PathBuf::from);
     if !output.files.is_empty() {
+        // Archives unpack into a folder of their own, so they never replace files that are already there.
+        let out_path = match output.metadata.get("folder") {
+            Some(folder) => {
+                let dir = out_path.unwrap_or_else(|| {
+                    std::iter::once(folder.clone())
+                        .chain((2..).map(|n| format!("{folder}-{n}")))
+                        .map(PathBuf::from)
+                        .find(|p| !p.exists())
+                        .unwrap_or_else(|| folder.into())
+                });
+                fs::create_dir_all(&dir)?;
+                Some(dir)
+            }
+            None => out_path,
+        };
         write_file_outputs(&output.files, out_path.as_deref(), output.text.as_deref())?;
     } else if let Some(text) = output.text {
         if let Some(path) = out_path {
@@ -327,6 +357,12 @@ fn write_file_outputs(
     out_path: Option<&Path>,
     summary: Option<&str>,
 ) -> Result<()> {
+    // Names can come from an archive someone else made.
+    for f in files {
+        if f.name.is_empty() || !Path::new(&f.name).components().all(|c| matches!(c, std::path::Component::Normal(_))) {
+            bail!("refusing to write to the unsafe path `{}`", f.name);
+        }
+    }
     if files.len() == 1 {
         let f = &files[0];
         let dest = match out_path {
@@ -351,6 +387,9 @@ fn write_file_outputs(
         fs::create_dir_all(dir)?;
         for f in files {
             let dest = dir.join(&f.name);
+            if let Some(parent) = dest.parent() {
+                fs::create_dir_all(parent)?;
+            }
             fs::write(&dest, &f.bytes)
                 .with_context(|| format!("failed writing `{}`", dest.display()))?;
         }
@@ -371,6 +410,9 @@ fn guess_mime(path: &Path) -> &'static str {
         Some("png") => "image/png",
         Some("jpg") | Some("jpeg") => "image/jpeg",
         Some("webp") => "image/webp",
+        Some("gif") => "image/gif",
+        Some("bmp") => "image/bmp",
+        Some("tif") | Some("tiff") => "image/tiff",
         Some("pdf") => "application/pdf",
         Some("json") => "application/json",
         Some("yaml") | Some("yml") => "application/yaml",
@@ -405,5 +447,17 @@ mod tests {
             .try_get_matches_from(["fk", "json-to-yaml", "--sort-keys", "-t", r#"{"b":1,"a":2}"#])
             .expect("valid json-to-yaml invocation");
         assert_eq!(m.subcommand_name(), Some("json-to-yaml"));
+    }
+
+    #[test]
+    fn output_names_stay_in_their_folder() {
+        let file = |name: &str| FilePayload { name: name.into(), mime: String::new(), bytes: vec![1] };
+        let dir = std::env::temp_dir().join(format!("fk-test-{}", std::process::id()));
+        for name in ["../up", "/tmp/fk-absolute", ""] {
+            assert!(write_file_outputs(&[file(name), file("ok")], Some(&dir), None).is_err());
+        }
+        write_file_outputs(&[file("a/b.txt"), file("c.txt")], Some(&dir), None).unwrap();
+        assert!(dir.join("a/b.txt").is_file() && dir.join("c.txt").is_file());
+        fs::remove_dir_all(&dir).unwrap();
     }
 }

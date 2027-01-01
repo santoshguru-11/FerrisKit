@@ -1,26 +1,42 @@
+pub mod util;
+
 pub mod audio;
 pub mod business;
+pub mod business_ext;
+pub mod calc_ext;
 pub mod calculators;
 pub mod crypto;
 pub mod data;
+pub mod data_ext;
 pub mod design;
+pub mod design_tools;
 pub mod dev_data_ext;
+pub mod dev_tools;
 pub mod developer;
+pub mod file_tools;
 pub mod files;
 pub mod images;
+pub mod images_edit;
 pub mod images_ext;
 pub mod pdf;
+pub mod pdf_content;
 pub mod pdf_ext;
+pub mod pdf_forms;
+pub mod pdf_pages;
+pub mod pdf_util;
 pub mod security_ext;
+pub mod security_tools;
 pub mod social;
+pub mod social_ext;
 pub mod text;
+pub mod text_ext;
 
 use crate::tool::Tool;
 
-/// Registers all 74 pure-Rust FerrisKit tools across all 12 categories in display order.
+/// Registers all 197 pure-Rust FerrisKit tools across all 12 categories in display order.
 pub fn builtin_tools() -> Vec<Box<dyn Tool>> {
     vec![
-        // 1. Data & Spreadsheets (9)
+        // 1. Data & Spreadsheets (24)
         Box::new(data::DataConvertTool),
         Box::new(data::CsvJsonTool),
         Box::new(data::JsonQueryTool),
@@ -30,7 +46,22 @@ pub fn builtin_tools() -> Vec<Box<dyn Tool>> {
         Box::new(data::XmlFormatTool),
         Box::new(data::Base64Tool),
         Box::new(data::UrlEncodeTool),
-        // 2. Developer (12)
+        Box::new(data_ext::CsvCleanTool),
+        Box::new(data_ext::CsvSortTool),
+        Box::new(data_ext::CsvSplitTool),
+        Box::new(data_ext::CsvJoinTool),
+        Box::new(data_ext::CsvTransposeTool),
+        Box::new(data_ext::CsvPivotTool),
+        Box::new(data_ext::CsvDiffTool),
+        Box::new(data_ext::CsvValidateTool),
+        Box::new(data_ext::CsvToSqlTool),
+        Box::new(data_ext::XmlJsonTool),
+        Box::new(data_ext::NdjsonTool),
+        Box::new(data_ext::Json5Tool),
+        Box::new(data_ext::JsonSchemaGenTool),
+        Box::new(data_ext::MockDataTool),
+        Box::new(data_ext::XlsxToCsvTool),
+        // 2. Developer (21)
         Box::new(developer::RegexTestTool),
         Box::new(developer::CronExplainTool),
         Box::new(developer::SqlFormatTool),
@@ -43,7 +74,16 @@ pub fn builtin_tools() -> Vec<Box<dyn Tool>> {
         Box::new(developer::SemverCheckTool),
         Box::new(developer::HttpSnippetTool),
         Box::new(dev_data_ext::HttpHeaderParserTool),
-        // 3. Text & Writing (7)
+        Box::new(dev_tools::JsonToTypescriptTool),
+        Box::new(dev_tools::CurlConvertTool),
+        Box::new(dev_tools::BaseCodecTool),
+        Box::new(dev_tools::StringEscapeTool),
+        Box::new(dev_tools::UnicodeInspectTool),
+        Box::new(dev_tools::GitignoreGenTool),
+        Box::new(dev_tools::CidrSplitTool),
+        Box::new(dev_tools::UserAgentTool),
+        Box::new(dev_tools::DockerToComposeTool),
+        // 3. Text & Writing (19)
         Box::new(text::MarkdownPreviewTool),
         Box::new(text::TextDiffTool),
         Box::new(text::WordCountTool),
@@ -51,7 +91,19 @@ pub fn builtin_tools() -> Vec<Box<dyn Tool>> {
         Box::new(text::LineToolsTool),
         Box::new(text::SlugifyTool),
         Box::new(text::LoremIpsumTool),
-        // 4. Crypto & Security (10)
+        Box::new(text_ext::FindReplaceTool),
+        Box::new(text_ext::TextExtractTool),
+        Box::new(text_ext::TextCleanTool),
+        Box::new(text_ext::LineJoinTool),
+        Box::new(text_ext::HtmlToMarkdownTool),
+        Box::new(text_ext::MarkdownTableTool),
+        Box::new(text_ext::MarkdownTocTool),
+        Box::new(text_ext::CaesarCipherTool),
+        Box::new(text_ext::MorseCodeTool),
+        Box::new(text_ext::NatoAlphabetTool),
+        Box::new(text_ext::LetterFrequencyTool),
+        Box::new(text_ext::DuplicateWordsTool),
+        // 4. Crypto & Security (19)
         Box::new(crypto::HashTool),
         Box::new(crypto::HmacTool),
         Box::new(crypto::UuidTool),
@@ -62,7 +114,16 @@ pub fn builtin_tools() -> Vec<Box<dyn Tool>> {
         Box::new(crypto::PasswordGenTool),
         Box::new(crypto::AesEncryptTool),
         Box::new(crypto::PiiRedactTool),
-        // 5. Images (8)
+        Box::new(security_tools::JwtEncodeTool),
+        Box::new(security_tools::PasswordHashTool),
+        Box::new(security_tools::PasswordStrengthTool),
+        Box::new(security_tools::RsaKeygenTool),
+        Box::new(security_tools::CsrGenTool),
+        Box::new(security_tools::PemConvertTool),
+        Box::new(security_tools::HashIdentifyTool),
+        Box::new(security_tools::LuhnCheckTool),
+        Box::new(security_tools::FileEncryptTool),
+        // 5. Images (20)
         Box::new(images::ImageConvertTool),
         Box::new(images::ImageTransformTool),
         Box::new(images::ImageFilterTool),
@@ -71,7 +132,19 @@ pub fn builtin_tools() -> Vec<Box<dyn Tool>> {
         Box::new(images_ext::FaviconPackTool),
         Box::new(images_ext::ExifStripTool),
         Box::new(images::SvgPlaceholderTool),
-        // 6. PDF & Documents (7)
+        Box::new(images_edit::ImageCompressTool),
+        Box::new(images_edit::ImageTextTool),
+        Box::new(images_edit::ImageWatermarkTool),
+        Box::new(images_edit::ImageFrameTool),
+        Box::new(images_edit::ImageCombineTool),
+        Box::new(images_edit::SpriteSheetTool),
+        Box::new(images_edit::ImageSplitTool),
+        Box::new(images_edit::ImageRedactTool),
+        Box::new(images_edit::ImagePaletteTool),
+        Box::new(images_edit::ImageCompareTool),
+        Box::new(images_edit::GifMakerTool),
+        Box::new(images_edit::GifFramesTool),
+        // 6. PDF & Documents (23)
         Box::new(pdf::PdfMergeTool),
         Box::new(pdf::PdfSplitTool),
         Box::new(pdf::PdfInfoTool),
@@ -79,30 +152,96 @@ pub fn builtin_tools() -> Vec<Box<dyn Tool>> {
         Box::new(pdf::PdfReorderTool),
         Box::new(pdf_ext::ImagesToPdfTool),
         Box::new(pdf_ext::PdfWatermarkTool),
-        // 7. Design & Color (4)
+        Box::new(pdf_content::PdfCompressTool),
+        Box::new(pdf_content::PdfProtectTool),
+        Box::new(pdf_content::PdfUnlockTool),
+        Box::new(pdf_pages::PdfHeaderFooterTool),
+        Box::new(pdf_pages::PdfCropTool),
+        Box::new(pdf_pages::PdfResizeTool),
+        Box::new(pdf_pages::PdfInsertBlankTool),
+        Box::new(pdf_pages::PdfInterleaveTool),
+        Box::new(pdf_pages::PdfNupTool),
+        Box::new(pdf_content::PdfTextTool),
+        Box::new(pdf_content::PdfImagesTool),
+        Box::new(pdf_content::PdfAttachmentsTool),
+        Box::new(pdf_content::PdfMetadataTool),
+        Box::new(pdf_forms::PdfFillTool),
+        Box::new(pdf_forms::PdfFlattenTool),
+        Box::new(pdf_pages::TextToPdfTool),
+        // 7. Design & Color (15)
         Box::new(design::ColorConvertTool),
         Box::new(design::WcagContrastTool),
         Box::new(design::PaletteGenTool),
         Box::new(design::CssGradientTool),
-        // 8. Calculators & Units (5)
+        Box::new(design_tools::BoxShadowTool),
+        Box::new(design_tools::BorderRadiusTool),
+        Box::new(design_tools::ClipPathTool),
+        Box::new(design_tools::GlassmorphismTool),
+        Box::new(design_tools::PxToRemTool),
+        Box::new(design_tools::CssClampTool),
+        Box::new(design_tools::TypeScaleTool),
+        Box::new(design_tools::ColorMixTool),
+        Box::new(design_tools::ColorBlindnessTool),
+        Box::new(design_tools::SvgOptimizeTool),
+        Box::new(design_tools::SvgToPngTool),
+        // 8. Calculators & Units (20)
         Box::new(calculators::UnitConvertTool),
         Box::new(calculators::TimestampConvertTool),
         Box::new(calculators::NumberBaseTool),
         Box::new(calculators::PercentageCalcTool),
         Box::new(calculators::MathStatsTool),
-        // 9. Files & Archives (4)
+        Box::new(calc_ext::DateDiffTool),
+        Box::new(calc_ext::DateAddTool),
+        Box::new(calc_ext::TimeZoneTool),
+        Box::new(calc_ext::DurationCalcTool),
+        Box::new(calc_ext::SciCalcTool),
+        Box::new(calc_ext::FractionCalcTool),
+        Box::new(calc_ext::GcdLcmTool),
+        Box::new(calc_ext::PrimeCheckTool),
+        Box::new(calc_ext::RomanNumeralsTool),
+        Box::new(calc_ext::NumberToWordsTool),
+        Box::new(calc_ext::RandomNumberTool),
+        Box::new(calc_ext::BmiCalcTool),
+        Box::new(calc_ext::GpaCalcTool),
+        Box::new(calc_ext::RatioCalcTool),
+        Box::new(calc_ext::QuadraticSolverTool),
+        // 9. Files & Archives (10)
         Box::new(files::GzipCodecTool),
         Box::new(files::ZipInspectTool),
         Box::new(files::ZipCreateTool),
         Box::new(files::HexDumpTool),
-        // 10. Business & Finance (3)
+        Box::new(file_tools::ZipExtractTool),
+        Box::new(file_tools::TarTool),
+        Box::new(file_tools::FileSplitTool),
+        Box::new(file_tools::TextEncodingTool),
+        Box::new(file_tools::MimeLookupTool),
+        Box::new(file_tools::DuplicateFilesTool),
+        // 10. Business & Finance (13)
         Box::new(business::MarginCalcTool),
         Box::new(business::LoanCalcTool),
         Box::new(business::InvoiceGenTool),
-        // 11. Social & Marketing (3)
+        Box::new(business_ext::VatCalcTool),
+        Box::new(business_ext::DiscountCalcTool),
+        Box::new(business_ext::InterestCalcTool),
+        Box::new(business_ext::SavingsGoalTool),
+        Box::new(business_ext::BreakEvenTool),
+        Box::new(business_ext::TipSplitTool),
+        Box::new(business_ext::CagrCalcTool),
+        Box::new(business_ext::NpvIrrTool),
+        Box::new(business_ext::SalaryConvertTool),
+        Box::new(business_ext::BarcodeTool),
+        // 11. Social & Marketing (11)
         Box::new(social::QrCodeTool),
         Box::new(social::UtmBuilderTool),
         Box::new(social::MetaTagsTool),
+        Box::new(social_ext::FancyTextTool),
+        Box::new(social_ext::CharCounterTool),
+        Box::new(social_ext::HashtagFormatTool),
+        Box::new(social_ext::ThreadSplitTool),
+        Box::new(social_ext::RobotsTxtTool),
+        Box::new(social_ext::SitemapXmlTool),
+        Box::new(social_ext::SchemaMarkupTool),
+        Box::new(social_ext::SerpPreviewTool),
         // 12. Audio & Media (2)
         Box::new(audio::WavSynthTool),
         Box::new(audio::WavInspectTool),
@@ -115,9 +254,9 @@ mod tests {
     use std::collections::BTreeSet;
 
     #[test]
-    fn registry_registers_all_74_tools_across_12_categories_with_unique_ids() {
+    fn registry_registers_all_197_tools_across_12_categories_with_unique_ids() {
         let reg = ToolRegistry::new();
-        assert_eq!(reg.all().len(), 74);
+        assert_eq!(reg.all().len(), 197);
         let mut ids = BTreeSet::new();
         for t in reg.all() {
             let m = t.metadata();

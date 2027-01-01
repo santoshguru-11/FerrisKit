@@ -6,6 +6,7 @@ use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD, URL_SAFE, URL_S
 use base64::Engine;
 use percent_encoding::{percent_decode_str, utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
 use serde::Serialize;
+use jsonpath_rust::JsonPath;
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -237,9 +238,13 @@ impl Tool for JsonQueryTool {
             id: "json-query",
             name: "JSON Path & Flattener",
             category: ToolCategory::Data,
-            description: "Query nested JSON via dot/bracket paths (e.g. `users[0].name`) or flatten objects to dotted key-value pairs.",
-            keywords: &["json", "path", "query", "jq", "flatten", "extract"],
-            aliases: &[],
+            description: "Query nested JSON with simple paths (`users[0].name`) or standard JSONPath filters, flatten it to dotted keys, or rebuild it from them.",
+            keywords: &["json", "path", "query", "jq", "jsonpath", "flatten", "unflatten", "extract"],
+            aliases: &[
+                ToolAlias { id: "jsonpath", description: "Query JSON with a standard JSONPath expression", preset_params: &[("mode", "jsonpath")] },
+                ToolAlias { id: "json-flatten", description: "Flatten nested JSON to dotted keys", preset_params: &[("mode", "flatten")] },
+                ToolAlias { id: "json-unflatten", description: "Rebuild nested JSON from dotted keys", preset_params: &[("mode", "unflatten")] },
+            ],
             supports_stdin: true,
             heavy_native: false,
             sample_input: "{\n  \"project\": \"FerrisKit\",\n  \"users\": [\n    {\"name\": \"Alice\", \"role\": \"maintainer\"},\n    {\"name\": \"Bob\", \"role\": \"contributor\"}\n  ]\n}",
@@ -249,8 +254,8 @@ impl Tool for JsonQueryTool {
     fn schema(&self) -> ToolSchema {
         ToolSchema {
             inputs: vec![
-                FieldSpec::new("mode", "Operation", "Query by path or flatten entire document", FieldKind::Select { options: vec!["query".into(), "flatten".into()] }, false, Some("query")),
-                FieldSpec::new("path", "Dot/Bracket Path", "Example: `users[0].name` or `project`", FieldKind::Text, false, Some("users[0].name")),
+                FieldSpec::new("mode", "Operation", "Query by path, query with JSONPath, flatten, or unflatten", FieldKind::Select { options: vec!["query".into(), "jsonpath".into(), "flatten".into(), "unflatten".into()] }, false, Some("query")),
+                FieldSpec::new("path", "Path", "Example: `users[0].name`, or with JSONPath `$.users[?@.role == 'maintainer'].name`", FieldKind::Text, false, Some("users[0].name")),
             ],
             outputs: vec![FieldSpec::new("text", "Query Result", "Extracted value or flattened JSON", FieldKind::Code { language: "json".into() }, true, None)],
         }
@@ -272,6 +277,19 @@ impl Tool for JsonQueryTool {
         }
 
         let path = input.param("path").unwrap_or("").trim();
+        if mode == "unflatten" {
+            let out = serde_json::to_string_pretty(&unflatten_json(&val)?).map_err(|e| ToolError::ProcessingError(e.to_string()))?;
+            return Ok(ToolOutput::text_only(out));
+        }
+        if mode == "jsonpath" {
+            if path.len() > 1000 {
+                return Err(ToolError::InvalidInput("the JSONPath expression is too long".into()));
+            }
+            let path = if path.starts_with('$') { path.to_string() } else { format!("$.{path}") };
+            let found = val.query(&path).map_err(|e| ToolError::InvalidInput(format!("invalid JSONPath: {e}")))?;
+            let out = serde_json::to_string_pretty(&found).map_err(|e| ToolError::ProcessingError(e.to_string()))?;
+            return Ok(ToolOutput::text_only(out).with_meta("matches", found.len().to_string()));
+        }
         let found = resolve_json_path(&val, path)?;
         let out = serde_json::to_string_pretty(found)
             .map_err(|e| ToolError::ProcessingError(e.to_string()))?;
@@ -298,6 +316,49 @@ fn flatten_json(val: &Value, prefix: String, out: &mut Map<String, Value>) {
             out.insert(key, other.clone());
         }
     }
+}
+
+/// Inverse of `flatten_json`.
+fn unflatten_json(flat: &Value) -> Result<Value, ToolError> {
+    let bad = |m: String| ToolError::InvalidInput(m);
+    let map = flat.as_object().ok_or_else(|| bad("unflatten needs an object of dotted keys".into()))?;
+    let mut root = Value::Null;
+    for (path, value) in map {
+        let mut cur = &mut root;
+        let keys = path.replace('[', ".[");
+        let keys = keys.strip_prefix('.').unwrap_or(&keys);
+        if keys.split('.').count() > 100 {
+            return Err(bad(format!("`{path}` is nested too deeply")));
+        }
+        for key in keys.split('.').filter(|k| *k != "$") {
+            let clash = || bad(format!("`{path}` conflicts with another key"));
+            if let Some(index) = key.strip_prefix('[').and_then(|k| k.strip_suffix(']')) {
+                let index: usize = index.parse().map_err(|_| bad(format!("invalid array index in `{path}`")))?;
+                if cur.is_null() {
+                    *cur = Value::Array(Vec::new());
+                }
+                let list = cur.as_array_mut().ok_or_else(clash)?;
+                // Flattened arrays list every index, so a far larger one is a mistake.
+                if index > map.len() {
+                    return Err(bad(format!("array index {index} in `{path}` is out of range")));
+                }
+                if list.len() <= index {
+                    list.resize(index + 1, Value::Null);
+                }
+                cur = &mut list[index];
+            } else {
+                if cur.is_null() {
+                    *cur = Value::Object(Map::new());
+                }
+                cur = cur.as_object_mut().ok_or_else(clash)?.entry(key).or_insert(Value::Null);
+            }
+        }
+        if !cur.is_null() {
+            return Err(bad(format!("`{path}` conflicts with another key")));
+        }
+        *cur = value.clone();
+    }
+    Ok(root)
 }
 
 fn resolve_json_path<'a>(root: &'a Value, path: &str) -> Result<&'a Value, ToolError> {

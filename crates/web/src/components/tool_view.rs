@@ -29,7 +29,7 @@ pub fn ToolWorkspace(tool_id: String, state: AppState) -> impl IntoView {
 
 #[component]
 fn DataConvertWorkspace(state: AppState) -> impl IntoView {
-    let sample = "{\n  \"name\": \"ferriskit\",\n  \"binary\": \"fk\",\n  \"targets\": [\"wasm32\", \"tauri-v2\", \"cli\"],\n  \"offline\": true,\n  \"metrics\": {\n    \"zero_backend\": true,\n    \"tools\": 74\n  }\n}";
+    let sample = "{\n  \"name\": \"ferriskit\",\n  \"binary\": \"fk\",\n  \"targets\": [\"wasm32\", \"tauri-v2\", \"cli\"],\n  \"offline\": true,\n  \"metrics\": {\n    \"zero_backend\": true,\n    \"tools\": 197\n  }\n}";
     let input = RwSignal::new(state.take_pending_text().unwrap_or_else(|| sample.to_string()));
     let from_fmt = RwSignal::new("auto".to_string());
     let to_fmt = RwSignal::new("yaml".to_string());
@@ -811,7 +811,7 @@ fn UuidWorkspace(state: AppState) -> impl IntoView {
     Effect::new(move |_| match result.get() {
         Ok(o) => {
             let c = o.metadata.get("count").cloned().unwrap_or_default();
-            state.set_status(format!("Generated {c} UUID {} identifiers", version.get()), true);
+            state.set_status(format!("Generated {c} {} identifiers", if version.get() == "nanoid" { "NanoID".into() } else { format!("UUID {}", version.get()) }), true);
         }
         Err(e) => state.set_status(e.to_string(), false),
     });
@@ -823,6 +823,7 @@ fn UuidWorkspace(state: AppState) -> impl IntoView {
                     <div class="inline-flex p-1 rounded-lg bg-[#F7F6F2] dark:bg-[#141311] border border-stone-200 dark:border-stone-800">
                         <button class=move || seg_btn_class(version.get() == "v7") on:click=move |_| version.set("v7".into())>"UUID v7"</button>
                         <button class=move || seg_btn_class(version.get() == "v4") on:click=move |_| version.set("v4".into())>"UUID v4"</button>
+                        <button class=move || seg_btn_class(version.get() == "nanoid") on:click=move |_| version.set("nanoid".into())>"NanoID"</button>
                     </div>
                     <label class="flex items-center gap-1.5">
                         <span class="text-stone-500">"Count"</span>

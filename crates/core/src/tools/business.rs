@@ -1,5 +1,5 @@
 use crate::tool::{
-    FieldKind, FieldSpec, Tool, ToolCategory, ToolError, ToolInput, ToolMetadata, ToolOutput,
+    FieldKind, FieldSpec, Tool, ToolAlias, ToolCategory, ToolError, ToolInput, ToolMetadata, ToolOutput,
     ToolSchema,
 };
 
@@ -111,11 +111,14 @@ impl Tool for InvoiceGenTool {
     fn metadata(&self) -> ToolMetadata {
         ToolMetadata {
             id: "invoice-gen",
-            name: "Invoice & Quote Builder",
+            name: "Invoice, Receipt & Quote Builder",
             category: ToolCategory::Business,
-            description: "Generate clean, printable HTML invoices with line items (`Description, Qty, Unit Price`), tax %, and discount locally.",
+            description: "Generate clean, printable HTML invoices, receipts, and quotes with line items (`Description, Qty, Unit Price`), tax %, and discount locally.",
             keywords: &["invoice", "receipt", "quote", "billing", "business", "html"],
-            aliases: &[],
+            aliases: &[
+                ToolAlias { id: "receipt-gen", description: "Generate a printable HTML receipt", preset_params: &[("doc", "receipt"), ("invoice_no", "REC-001")] },
+                ToolAlias { id: "quote-gen", description: "Generate a printable HTML quote", preset_params: &[("doc", "quote"), ("invoice_no", "QUO-001")] },
+            ],
             supports_stdin: true,
             heavy_native: false,
             sample_input: "Rust Core Architecture, 1, 2400\nLeptos WASM UI Polish, 2, 650\nCI/CD & Docs Setup, 1, 400",
@@ -125,13 +128,15 @@ impl Tool for InvoiceGenTool {
     fn schema(&self) -> ToolSchema {
         ToolSchema {
             inputs: vec![
+                FieldSpec::new("doc", "Document", "Type of document", FieldKind::Select { options: vec!["invoice".into(), "receipt".into(), "quote".into()] }, false, Some("invoice")),
                 FieldSpec::new("from", "From (Sender)", "Your business or name", FieldKind::Text, false, Some("FerrisKit Studio")),
                 FieldSpec::new("to", "Bill To (Client)", "Client name", FieldKind::Text, false, Some("Acme Corp")),
-                FieldSpec::new("invoice_no", "Invoice #", "Invoice identifier", FieldKind::Text, false, Some("INV-2027-001")),
+                FieldSpec::new("invoice_no", "Document #", "Invoice, receipt, or quote number", FieldKind::Text, false, Some("INV-2027-001")),
+                FieldSpec::new("discount_pct", "Discount %", "Taken off the subtotal before tax", FieldKind::Number, false, Some("0")),
                 FieldSpec::new("tax_pct", "Tax %", "Sales tax / VAT percentage", FieldKind::Number, false, Some("10")),
                 FieldSpec::new("currency", "Currency Symbol", "e.g. $, €, £, ₹", FieldKind::Text, false, Some("$")),
             ],
-            outputs: vec![FieldSpec::new("html", "Printable Invoice", "Rendered invoice HTML preview", FieldKind::HtmlPreview, true, None)],
+            outputs: vec![FieldSpec::new("html", "Printable Document", "Rendered HTML preview", FieldKind::HtmlPreview, true, None)],
         }
     }
 
@@ -140,6 +145,17 @@ impl Tool for InvoiceGenTool {
         let to = escape_html(input.param("to").unwrap_or("Client"));
         let inv_no = escape_html(input.param("invoice_no").unwrap_or("INV-001"));
         let tax_pct = input.param_f64("tax_pct", 0.0)?;
+        let discount_pct = input.param_f64("discount_pct", 0.0)?;
+        if !(0.0..=100.0).contains(&discount_pct) || !tax_pct.is_finite() {
+            return Err(ToolError::InvalidInput("the discount must be from 0 to 100 and the tax a number".into()));
+        }
+        let (title, recipient, total_label) = match input.param("doc").unwrap_or("invoice") {
+            "invoice" => ("Invoice", "Bill To", "Total Due"),
+            "receipt" => ("Receipt", "Received From", "Total Paid"),
+            "quote" => ("Quote", "Prepared For", "Quoted Total"),
+            other => return Err(ToolError::InvalidInput(format!("unsupported document `{other}`"))),
+        };
+        let heading = title.to_uppercase();
         let cur = escape_html(input.param("currency").unwrap_or("$"));
 
         let mut rows_html = String::new();
@@ -160,14 +176,20 @@ impl Tool for InvoiceGenTool {
                 "<tr><td style=\"padding:8px;border-bottom:1px solid #e7e5e4;\">{desc}</td><td style=\"padding:8px;border-bottom:1px solid #e7e5e4;text-align:right;\">{qty}</td><td style=\"padding:8px;border-bottom:1px solid #e7e5e4;text-align:right;\">{cur}{price:.2}</td><td style=\"padding:8px;border-bottom:1px solid #e7e5e4;text-align:right;font-weight:600;\">{cur}{line_total:.2}</td></tr>"
             ));
         }
-        let tax = subtotal * (tax_pct / 100.0);
-        let total = subtotal + tax;
+        let discount = subtotal * (discount_pct / 100.0);
+        let tax = (subtotal - discount) * (tax_pct / 100.0);
+        let total = subtotal - discount + tax;
+        let (discount_html, discount_text) = if discount_pct > 0.0 {
+            (format!("<div>Discount ({discount_pct:.1}%): <strong>-{cur}{discount:.2}</strong></div>"), format!("\nDiscount ({discount_pct:.1}%): -{cur}{discount:.2}"))
+        } else {
+            Default::default()
+        };
 
         let html = format!(
             "<div style=\"background:#ffffff;color:#1c1917;padding:20px;border-radius:12px;border:1px solid #d6d3d1;font-family:sans-serif;font-size:13px;\">\
              <div style=\"display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:16px;\">\
-               <div><div style=\"font-size:18px;font-weight:700;\">{from}</div><div style=\"color:#78716c;\">Bill To: {to}</div></div>\
-               <div style=\"text-align:right;\"><div style=\"font-weight:700;color:#ea580c;\">INVOICE</div><div style=\"font-family:monospace;\">{inv_no}</div></div>\
+               <div><div style=\"font-size:18px;font-weight:700;\">{from}</div><div style=\"color:#78716c;\">{recipient}: {to}</div></div>\
+               <div style=\"text-align:right;\"><div style=\"font-weight:700;color:#ea580c;\">{heading}</div><div style=\"font-family:monospace;\">{inv_no}</div></div>\
              </div>\
              <table style=\"width:100%;border-collapse:collapse;margin-bottom:14px;\">\
                <thead><tr style=\"background:#f5f5f4;\"><th style=\"padding:8px;text-align:left;\">Item</th><th style=\"padding:8px;text-align:right;\">Qty</th><th style=\"padding:8px;text-align:right;\">Rate</th><th style=\"padding:8px;text-align:right;\">Amount</th></tr></thead>\
@@ -175,11 +197,11 @@ impl Tool for InvoiceGenTool {
              </table>\
              <div style=\"text-align:right;line-height:1.8;\">\
                <div>Subtotal: <strong>{cur}{subtotal:.2}</strong></div>\
-               <div>Tax ({tax_pct:.1}%): <strong>{cur}{tax:.2}</strong></div>\
-               <div style=\"font-size:16px;margin-top:4px;color:#ea580c;\">Total Due: <strong>{cur}{total:.2}</strong></div>\
+               {discount_html}<div>Tax ({tax_pct:.1}%): <strong>{cur}{tax:.2}</strong></div>\
+               <div style=\"font-size:16px;margin-top:4px;color:#ea580c;\">{total_label}: <strong>{cur}{total:.2}</strong></div>\
              </div></div>"
         );
-        let summary = format!("Invoice {inv_no} ({item_count} items)\nSubtotal: {cur}{subtotal:.2}\nTax ({tax_pct:.1}%): {cur}{tax:.2}\nTotal: {cur}{total:.2}");
+        let summary = format!("{title} {inv_no} ({item_count} items)\nSubtotal: {cur}{subtotal:.2}{discount_text}\nTax ({tax_pct:.1}%): {cur}{tax:.2}\nTotal: {cur}{total:.2}");
         Ok(ToolOutput::text_only(summary)
             .with_html(html)
             .with_meta("total", format!("{cur}{total:.2}")))
@@ -204,5 +226,12 @@ mod tests {
 
         let inv = InvoiceGenTool.execute(ToolInput::from_text("Dev, 2, 100").with_param("tax_pct", "10")).unwrap();
         assert_eq!(inv.metadata.get("total").map(String::as_str), Some("$220.00"));
+
+        use crate::tools::util::testing::*;
+        let quote = call("quote-gen", "Dev, 2, 100", &[("discount_pct", "25"), ("tax_pct", "10")]).unwrap();
+        assert_eq!(quote.metadata["total"], "$165.00");
+        assert!(quote.html.unwrap().contains("QUOTE"));
+        has("receipt-gen", "Mug, 1, 5", &[], &["Receipt REC-001"]);
+        bad("invoice-gen", "Dev, 2, 100", &[("discount_pct", "101")]);
     }
 }
