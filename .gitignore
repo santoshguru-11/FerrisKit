@@ -6,3 +6,8 @@ crates/web/style/output.css
 .DS_Store
 
 __pycache__
+
+# Made by `npm run build`
+/npm/engine
+/npm/LICENSE
+/npm/THIRD_PARTY_NOTICES.md

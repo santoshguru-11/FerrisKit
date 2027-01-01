@@ -32,6 +32,21 @@ use ferriskit::{ToolInput, ToolRegistry};
 let yaml = ToolRegistry::new().execute("json-to-yaml", ToolInput::from_text(r#"{"a": 1}"#))?;
 ```
 
+## Node.js
+
+```bash
+npm install ferriskit
+```
+
+```js
+import { run } from "ferriskit";
+
+run("json-to-yaml", { text: '{"a": 1}' }).text;
+const merged = run("pdf-merge", { files: ["a.pdf", "b.pdf"] }).files[0].bytes;
+```
+
+See [npm/README.md](npm/README.md) for more.
+
 ## For AI agents
 
 `fk mcp` is an MCP server, so agents such as Claude Code can run every tool on your computer, with no uploads. It needs [uv](https://docs.astral.sh/uv/):
