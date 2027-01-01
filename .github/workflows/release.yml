@@ -141,8 +141,26 @@ jobs:
           merge-multiple: true
       - uses: pypa/gh-action-pypi-publish@release/v1
 
-  # npm needs the first version published by hand. Then add this workflow as the package's trusted publisher on npmjs.com,
-  # and set the repository variable PUBLISH_NPM to true.
+  # Needs this workflow as the crate's trusted publisher on crates.io, and the repository variable PUBLISH_CRATES set to true.
+  rust-crate:
+    name: Build Rust crate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo package -p ferriskit
+      - uses: rust-lang/crates-io-auth-action@v1
+        id: auth
+        if: startsWith(github.ref, 'refs/tags/v') && vars.PUBLISH_CRATES == 'true'
+      - name: Publish to crates.io
+        if: steps.auth.outcome == 'success'
+        run: cargo publish -p ferriskit --no-verify
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+
+  # Needs this workflow as the package's trusted publisher on npmjs.com, and the repository variable PUBLISH_NPM set to true.
   npm-package:
     name: Build npm package
     runs-on: ubuntu-latest
