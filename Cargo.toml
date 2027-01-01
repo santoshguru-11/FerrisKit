@@ -74,3 +74,8 @@ rayon = "1"
 opt-level = "z"
 lto = true
 codegen-units = 1
+
+# Web builds only: debug names are over a quarter of the download. The CLI and desktop app keep theirs for crash reports.
+[profile.web]
+inherits = "release"
+strip = true
