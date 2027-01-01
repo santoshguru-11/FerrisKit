@@ -2,11 +2,14 @@ use crate::tool::{
     FieldKind, FieldSpec, FilePayload, Tool, ToolAlias, ToolCategory, ToolError, ToolInput,
     ToolMetadata, ToolOutput, ToolSchema,
 };
+use super::images_edit::color_param;
+use super::images_more;
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use image::codecs::jpeg::JpegEncoder;
 use image::imageops::FilterType;
-use image::{DynamicImage, GenericImageView, ImageFormat};
+use image::metadata::Orientation;
+use image::{DynamicImage, GenericImageView, ImageDecoder, ImageFormat, ImageReader, Limits};
 use std::io::Cursor;
 
 const IMAGE_ALIASES: &[ToolAlias] = &[
@@ -67,7 +70,7 @@ impl Tool for ImageConvertTool {
             return Err(ToolError::InvalidInput("JPEG quality must be between 1 and 100".into()));
         }
 
-        let img = image::load_from_memory(&file.bytes).map_err(|e| ToolError::ProcessingError(format!("failed to decode image: {e}")))?;
+        let img = load_image(&file.bytes).map_err(|e| ToolError::ProcessingError(format!("failed to decode image: {e}")))?;
         let (orig_w, orig_h) = img.dimensions();
         let resized = match (target_w, target_h) {
             (Some(w), Some(h)) => if keep_aspect { img.resize(w, h, FilterType::Lanczos3) } else { img.resize_exact(w, h, FilterType::Lanczos3) },
@@ -134,7 +137,7 @@ impl Tool for ImageTransformTool {
 
     fn execute(&self, input: ToolInput) -> Result<ToolOutput, ToolError> {
         let file = input.files.first().ok_or_else(|| ToolError::InvalidInput("provide an input image file".into()))?;
-        let mut img = image::load_from_memory(&file.bytes).map_err(|e| ToolError::ProcessingError(e.to_string()))?;
+        let mut img = load_image(&file.bytes).map_err(|e| ToolError::ProcessingError(e.to_string()))?;
         match input.param("rotate").unwrap_or("0") {
             "90" => img = img.rotate90(),
             "180" => img = img.rotate180(),
@@ -169,8 +172,8 @@ impl Tool for ImageFilterTool {
             id: "image-filter",
             name: "Image Filters & Effects",
             category: ToolCategory::Images,
-            description: "Apply grayscale, Gaussian blur, color invert, brightness, contrast, sepia, sharpen, hue shift, posterize, threshold, or vignette effects locally.",
-            keywords: &["image", "filter", "grayscale", "blur", "invert", "brightness", "contrast", "sepia", "sharpen", "hue", "posterize", "threshold", "vignette"],
+            description: "Apply grayscale, Gaussian blur, color invert, brightness, contrast, sepia, sharpen, hue shift, posterize, threshold, vignette, edges, emboss, duotone, sketch, film grain, halftone, and more.",
+            keywords: &["image", "filter", "grayscale", "blur", "invert", "brightness", "contrast", "sepia", "sharpen", "hue", "posterize", "threshold", "vignette", "emboss", "edge detection", "solarize", "duotone", "colorize", "film grain", "gamma", "sketch", "halftone"],
             aliases: &[],
             supports_stdin: false,
             heavy_native: true,
@@ -182,8 +185,10 @@ impl Tool for ImageFilterTool {
         ToolSchema {
             inputs: vec![
                 FieldSpec::new("files", "Source Image", "PNG, JPEG, WebP, GIF, BMP, or TIFF file", FieldKind::File { accept: image_accept() }, true, None),
-                FieldSpec::new("effect", "Effect", "Filter to apply", FieldKind::Select { options: ["grayscale", "invert", "blur", "brighten", "contrast", "sepia", "sharpen", "hue-shift", "posterize", "threshold", "vignette"].map(String::from).to_vec() }, false, Some("grayscale")),
-                FieldSpec::new("strength", "Intensity", "Blur sigma, brighten/contrast delta, hue degrees, posterize levels (2-64), threshold cut-off (0-255), or sepia/sharpen/vignette percent. Blank picks a sensible value per effect", FieldKind::Number, false, None),
+                FieldSpec::new("effect", "Effect", "Filter to apply", FieldKind::Select { options: ["grayscale", "invert", "blur", "brighten", "contrast", "sepia", "sharpen", "hue-shift", "posterize", "threshold", "vignette", "edges", "emboss", "solarize", "duotone", "colorize", "grain", "gamma", "sketch", "halftone"].map(String::from).to_vec() }, false, Some("grayscale")),
+                FieldSpec::new("strength", "Intensity", "Blur sigma, brighten/contrast delta, hue degrees, posterize levels (2-64), threshold cut-off (0-255), sketch or halftone size, gamma value, solarize cut-off, or a percent for the rest. Blank picks a sensible value per effect", FieldKind::Number, false, None),
+                FieldSpec::new("dark", "Dark Colour", "Shadows in duotone, and halftone dots", FieldKind::Color, false, Some("#1E1B4B")),
+                FieldSpec::new("light", "Light Colour", "Highlights in duotone, halftone paper, and the colorize tint", FieldKind::Color, false, Some("#FDBA74")),
             ],
             outputs: vec![FieldSpec::new("file", "Filtered Image", "Resulting PNG image", FieldKind::File { accept: vec!["image/png".into()] }, true, None)],
         }
@@ -191,7 +196,7 @@ impl Tool for ImageFilterTool {
 
     fn execute(&self, input: ToolInput) -> Result<ToolOutput, ToolError> {
         let file = input.files.first().ok_or_else(|| ToolError::InvalidInput("provide an input image file".into()))?;
-        let mut img = image::load_from_memory(&file.bytes).map_err(|e| ToolError::ProcessingError(e.to_string()))?;
+        let mut img = load_image(&file.bytes).map_err(|e| ToolError::ProcessingError(e.to_string()))?;
         let effect = input.param("effect").unwrap_or("grayscale");
         let default_strength = match effect {
             "sepia" | "sharpen" => 100.0,
@@ -199,7 +204,7 @@ impl Tool for ImageFilterTool {
             "posterize" => 4.0,
             "threshold" => 128.0,
             "vignette" => 60.0,
-            _ => 15.0,
+            other => images_more::EFFECTS.iter().find(|e| e.0 == other).map_or(15.0, |e| e.1),
         };
         let strength = input.param_f64("strength", default_strength)?;
         match effect {
@@ -245,7 +250,7 @@ impl Tool for ImageFilterTool {
                 }
                 img = DynamicImage::ImageRgba8(rgba);
             }
-            other => return Err(ToolError::UnsupportedFormat(format!("unsupported filter `{other}`"))),
+            other => img = DynamicImage::ImageRgba8(images_more::effect(&img.to_rgba8(), other, strength, color_param(&input, "dark", "#1E1B4B")?, color_param(&input, "light", "#FDBA74")?)?),
         }
         let bytes = encode_image(&img, "png", 90)?;
         let stem = file.name.rsplit_once('.').map(|(s, _)| s).unwrap_or(&file.name);
@@ -282,7 +287,7 @@ impl Tool for ImageInfoTool {
     fn execute(&self, input: ToolInput) -> Result<ToolOutput, ToolError> {
         let file = input.files.first().ok_or_else(|| ToolError::InvalidInput("provide an image file to inspect".into()))?;
         let fmt = image::guess_format(&file.bytes).map_err(|e| ToolError::ProcessingError(e.to_string()))?;
-        let img = image::load_from_memory(&file.bytes).map_err(|e| ToolError::ProcessingError(e.to_string()))?;
+        let img = load_image(&file.bytes).map_err(|e| ToolError::ProcessingError(e.to_string()))?;
         let (w, h) = img.dimensions();
         let g = gcd(w, h).max(1);
         let mp = (w as f64 * h as f64) / 1_000_000.0;
@@ -401,6 +406,16 @@ fn format_ext_mime(target: &str) -> Result<(&'static str, &'static str), ToolErr
         "webp" => Ok(("webp", "image/webp")),
         other => Err(ToolError::UnsupportedFormat(format!("unsupported image target format `{other}`"))),
     }
+}
+
+/// Decodes a picture and turns it upright: phones store photos sideways with an EXIF note to rotate them.
+pub(crate) fn load_image(bytes: &[u8]) -> image::ImageResult<DynamicImage> {
+    let mut decoder = ImageReader::new(Cursor::new(bytes)).with_guessed_format()?.into_decoder()?;
+    Limits::default().reserve(decoder.total_bytes())?;
+    let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
+    let mut img = DynamicImage::from_decoder(decoder)?;
+    img.apply_orientation(orientation);
+    Ok(img)
 }
 
 pub(crate) fn encode_image(img: &DynamicImage, ext: &str, quality: u8) -> Result<Vec<u8>, ToolError> {

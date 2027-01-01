@@ -7,6 +7,7 @@ pub mod calc_ext;
 pub mod calculators;
 pub mod code_format;
 pub mod crypto;
+pub mod css_gen;
 pub mod csv_ext;
 pub mod data;
 pub mod data_ext;
@@ -21,6 +22,7 @@ pub mod files;
 pub mod images;
 pub mod images_edit;
 pub mod images_ext;
+pub mod images_more;
 pub mod pdf;
 pub mod pdf_content;
 pub mod pdf_ext;
@@ -165,6 +167,15 @@ pub fn builtin_tools() -> Vec<Box<dyn Tool>> {
         Box::new(images_edit::ImageCompareTool),
         Box::new(images_edit::GifMakerTool),
         Box::new(images_edit::GifFramesTool),
+        Box::new(images_more::EraseBackgroundTool),
+        Box::new(images_more::ImageMockupTool),
+        Box::new(images_more::MemeGenTool),
+        Box::new(images_more::SocialImageTool),
+        Box::new(images_more::ImageBatchTool),
+        Box::new(images_more::ExifViewTool),
+        Box::new(images_more::PixelArtTool),
+        Box::new(images_more::ImageAsciiTool),
+        Box::new(images_more::TextFaviconTool),
         // 6. PDF & Documents (23)
         Box::new(pdf::PdfMergeTool),
         Box::new(pdf::PdfSplitTool),
@@ -205,6 +216,17 @@ pub fn builtin_tools() -> Vec<Box<dyn Tool>> {
         Box::new(design_tools::ColorBlindnessTool),
         Box::new(design_tools::SvgOptimizeTool),
         Box::new(design_tools::SvgToPngTool),
+        Box::new(css_gen::TextShadowTool),
+        Box::new(css_gen::NeumorphismTool),
+        Box::new(css_gen::CssButtonTool),
+        Box::new(css_gen::CssPatternTool),
+        Box::new(css_gen::MeshGradientTool),
+        Box::new(css_gen::SvgBlobTool),
+        Box::new(css_gen::NoiseTextureTool),
+        Box::new(css_gen::CssGridTool),
+        Box::new(css_gen::SpacingScaleTool),
+        Box::new(css_gen::RandomColorTool),
+        Box::new(css_gen::SvgInspectTool),
         // 8. Calculators & Units (20)
         Box::new(calculators::UnitConvertTool),
         Box::new(calculators::TimestampConvertTool),
@@ -293,7 +315,7 @@ mod tests {
     #[test]
     fn registry_registers_all_197_tools_across_12_categories_with_unique_ids() {
         let reg = ToolRegistry::new();
-        assert_eq!(reg.all().len(), 230);
+        assert_eq!(reg.all().len(), 250);
         let mut ids = BTreeSet::new();
         for t in reg.all() {
             let m = t.metadata();

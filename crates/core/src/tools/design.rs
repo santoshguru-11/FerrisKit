@@ -246,7 +246,7 @@ pub(crate) fn parse_color(raw: &str) -> Result<(u8, u8, u8), ToolError> {
     Err(ToolError::InvalidInput(format!("could not parse color `{raw}` (use #RRGGBB, #RGB, or rgb(r,g,b))")))
 }
 
-fn rgb_to_hsl(r: u8, g: u8, b: u8) -> (f64, f64, f64) {
+pub(crate) fn rgb_to_hsl(r: u8, g: u8, b: u8) -> (f64, f64, f64) {
     let (rf, gf, bf) = (r as f64 / 255.0, g as f64 / 255.0, b as f64 / 255.0);
     let max = rf.max(gf).max(bf);
     let min = rf.min(gf).min(bf);
@@ -278,7 +278,7 @@ fn rgb_to_cmyk(r: u8, g: u8, b: u8) -> (f64, f64, f64, f64) {
     (c * 100.0, m * 100.0, y * 100.0, k * 100.0)
 }
 
-fn relative_luminance(r: u8, g: u8, b: u8) -> f64 {
+pub(crate) fn relative_luminance(r: u8, g: u8, b: u8) -> f64 {
     let chan = |v: u8| {
         let c = v as f64 / 255.0;
         if c <= 0.03928 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }

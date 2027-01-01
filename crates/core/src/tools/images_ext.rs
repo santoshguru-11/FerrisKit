@@ -38,7 +38,7 @@ impl Tool for FaviconPackTool {
 
     fn execute(&self, input: ToolInput) -> Result<ToolOutput, ToolError> {
         let file = input.files.first().ok_or_else(|| ToolError::InvalidInput("upload a PNG, JPEG, or WebP image to generate favicons".into()))?;
-        let img = image::load_from_memory(&file.bytes)
+        let img = super::images::load_image(&file.bytes)
             .map_err(|e| ToolError::ProcessingError(format!("failed decoding source image: {e}")))?;
 
         let app_name = input.param("app_name").unwrap_or("FerrisKit").trim();
@@ -180,7 +180,13 @@ impl Tool for ExifStripTool {
         }
 
         let (cleaned, mime, ext, removed_tags) = if file.bytes.starts_with(&[0xFF, 0xD8]) {
-            let (out, tags) = strip_jpeg_metadata(&file.bytes)?;
+            let (mut out, tags) = strip_jpeg_metadata(&file.bytes)?;
+            if let Some(turn) = jpeg_orientation(&file.bytes) {
+                // The smallest EXIF block that keeps a phone photo the right way up.
+                let mut note = b"\xFF\xE1\0\x22Exif\0\0MM\0*\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0".to_vec();
+                note.extend([turn, 0, 0, 0, 0, 0, 0]);
+                out.splice(2..2, note);
+            }
             (out, "image/jpeg", "jpg", tags)
         } else if file.bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
             let (out, tags) = strip_png_metadata(&file.bytes)?;
@@ -218,6 +224,13 @@ impl Tool for ExifStripTool {
 }
 
 /// Lossless JPEG metadata scrubber: removes APP1 (EXIF/XMP), APP3..APP15, and COM comments without re-encoding image scans.
+/// EXIF orientation, when the photo needs turning.
+fn jpeg_orientation(data: &[u8]) -> Option<u8> {
+    let exif = exif::Reader::new().read_from_container(&mut Cursor::new(data)).ok()?;
+    let turn = exif.get_field(exif::Tag::Orientation, exif::In::PRIMARY)?.value.get_uint(0)?;
+    (2..=8).contains(&turn).then_some(turn as u8)
+}
+
 fn strip_jpeg_metadata(data: &[u8]) -> Result<(Vec<u8>, Vec<String>), ToolError> {
     if data.len() < 4 || data[0] != 0xFF || data[1] != 0xD8 {
         return Err(ToolError::ParseError { message: "not a valid JPEG SOI header".into(), line: None, column: None });

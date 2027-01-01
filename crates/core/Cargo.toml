@@ -28,6 +28,7 @@ x509-parser.workspace = true
 hex.workspace = true
 uuid.workspace = true
 image.workspace = true
+kamadak-exif.workspace = true
 lopdf.workspace = true
 ab_glyph.workspace = true
 epaint_default_fonts.workspace = true

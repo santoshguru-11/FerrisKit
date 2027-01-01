@@ -12,24 +12,24 @@ use resvg::{tiny_skia, usvg};
 use std::collections::HashSet;
 use std::sync::Arc;
 
-fn color_field(name: &str, label: &str, desc: &str, default: &str) -> FieldSpec {
+pub fn color_field(name: &str, label: &str, desc: &str, default: &str) -> FieldSpec {
     FieldSpec::new(name, label, desc, FieldKind::Color, false, Some(default))
 }
 
 /// At most three decimals, without trailing zeros.
-fn short(value: f64) -> String {
+pub fn short(value: f64) -> String {
     plain((value * 1000.0).round() / 1000.0)
 }
 
-fn rgba(color: (u8, u8, u8), alpha: f64) -> String {
+pub fn rgba(color: (u8, u8, u8), alpha: f64) -> String {
     format!("rgba({}, {}, {}, {})", color.0, color.1, color.2, short(alpha))
 }
 
-fn hex_color(c: (u8, u8, u8)) -> String {
+pub fn hex_color(c: (u8, u8, u8)) -> String {
     format!("#{:02X}{:02X}{:02X}", c.0, c.1, c.2)
 }
 
-fn stage(inner: &str) -> String {
+pub fn stage(inner: &str) -> String {
     format!("<div style=\"padding:48px;border-radius:14px;background:#F5F3EE;display:flex;justify-content:center;align-items:center;\">{inner}</div>")
 }
 
@@ -448,7 +448,7 @@ fn color_blindness(input: &ToolInput) -> Result<ToolOutput, ToolError> {
         return unsupported("type", kind);
     }
     if let Some(file) = input.files.first() {
-        let img = image::load_from_memory(&file.bytes).map_err(|e| err(format!("cannot read this picture: {e}")))?.to_rgba8();
+        let img = super::images::load_image(&file.bytes).map_err(|e| err(format!("cannot read this picture: {e}")))?.to_rgba8();
         let table: Vec<f64> = (0..=255).map(to_linear).collect();
         let back: Vec<u8> = (0..=4095).map(|i| from_linear(f64::from(i) / 4095.0)).collect();
         let mut out = ToolOutput::text_only(format!("Made {} version{} of {}", chosen.len(), if chosen.len() == 1 { "" } else { "s" }, file.name));
@@ -493,7 +493,7 @@ fn color_blindness(input: &ToolInput) -> Result<ToolOutput, ToolError> {
 }
 
 /// SVG text and a base file name, from a file or from the text box. Refuses nesting deep enough to exhaust the stack.
-fn svg_source(input: &ToolInput) -> Result<(String, String), ToolError> {
+pub fn svg_source(input: &ToolInput) -> Result<(String, String), ToolError> {
     let (source, name) = match input.files.first() {
         Some(f) => (String::from_utf8(f.bytes.clone()).map_err(|_| err("this is not a plain SVG file; unpack .svgz files first"))?, safe_name(stem(&f.name), "image")),
         None => (text(input)?.to_string(), "image".into()),
@@ -744,7 +744,7 @@ fn plain_colors(source: &str) -> Result<(String, bool), ToolError> {
 }
 
 /// Draws an SVG. Links to other files are ignored, so a picture cannot read anything from the computer.
-fn render_svg(source: &str, size: impl FnOnce(f32, f32) -> Result<f64, ToolError>, background: Option<(u8, u8, u8)>) -> Result<tiny_skia::Pixmap, ToolError> {
+pub fn render_svg(source: &str, size: impl FnOnce(f32, f32) -> Result<f64, ToolError>, background: Option<(u8, u8, u8)>) -> Result<tiny_skia::Pixmap, ToolError> {
     const FAMILY: &str = "Ubuntu";
     let mut fonts = usvg::fontdb::Database::new();
     fonts.load_font_source(usvg::fontdb::Source::Binary(Arc::new(epaint_default_fonts::UBUNTU_LIGHT)));
