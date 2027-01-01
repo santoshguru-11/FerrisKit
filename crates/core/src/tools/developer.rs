@@ -601,8 +601,8 @@ impl Tool for HttpSnippetTool {
             id: "http-snippet",
             name: "HTTP Request & Status Helper",
             category: ToolCategory::Developer,
-            description: "Generate ready-to-run `curl`, `fetch`, and `HTTPie` snippets or look up any HTTP status code (e.g. `429`).",
-            keywords: &["http", "curl", "fetch", "httpie", "status", "api", "rest"],
+            description: "Generate ready-to-run `curl`, `fetch`, `axios`, and `HTTPie` snippets or look up any HTTP status code (e.g. `429`).",
+            keywords: &["http", "curl", "fetch", "axios", "httpie", "status", "api", "rest"],
             aliases: &[],
             supports_stdin: true,
             heavy_native: false,
@@ -653,7 +653,8 @@ impl Tool for HttpSnippetTool {
             format!("http {method} '{url}'")
         };
 
-        let out = format!("# cURL\n{curl}\n\n# JavaScript fetch\n{fetch}\n\n# HTTPie\n{httpie}");
+        let axios = format!("await axios({{ method: '{}', url: '{url}'{} }});", method.to_lowercase(), if has_body { format!(", data: {body}") } else { String::new() });
+        let out = format!("# cURL\n{curl}\n\n# JavaScript fetch\n{fetch}\n\n# JavaScript axios\n{axios}\n\n# HTTPie\n{httpie}");
         Ok(ToolOutput::text_only(out).with_meta("method", method))
     }
 }

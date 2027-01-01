@@ -7,7 +7,7 @@ use regex::Regex;
 use std::collections::HashSet;
 
 /// Reads `2027-01-31`, `2027/01/31`, or `today` (in UTC).
-fn parse_date(raw: &str) -> Result<Date, ToolError> {
+pub fn parse_date(raw: &str) -> Result<Date, ToolError> {
     if raw.eq_ignore_ascii_case("today") {
         return Ok(Timestamp::now().in_tz("UTC").map_err(failed)?.date());
     }
@@ -23,11 +23,11 @@ fn holidays(input: &ToolInput) -> Result<HashSet<Date>, ToolError> {
     param(input, "holidays").split([',', '\n']).map(str::trim).filter(|d| !d.is_empty()).map(parse_date).collect()
 }
 
-fn days_between(from: Date, to: Date) -> Result<i64, ToolError> {
+pub fn days_between(from: Date, to: Date) -> Result<i64, ToolError> {
     Ok(from.until((Unit::Day, to)).map_err(failed)?.get_days() as i64)
 }
 
-fn plural(n: i64, unit: &str) -> String {
+pub fn plural(n: i64, unit: &str) -> String {
     format!("{n} {unit}{}", if n.abs() == 1 { "" } else { "s" })
 }
 

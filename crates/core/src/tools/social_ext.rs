@@ -5,6 +5,7 @@ use crate::tool::{ToolError, ToolInput, ToolOutput};
 use regex::Regex;
 use serde_json::{json, Map, Value};
 use std::collections::HashSet;
+use unicode_normalization::char::decompose_compatible;
 use unicode_segmentation::UnicodeSegmentation;
 use std::sync::LazyLock;
 
@@ -26,16 +27,16 @@ const SMALL_CAPS: &str = "ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘꞯʀꜱᴛ�
 const FLIPPED: &str = "ɐqɔpǝɟƃɥᴉɾʞlɯuodbɹsʇnʌʍxʎz";
 const FANCY: &[&str] = &[
     "all", "bold", "italic", "bold-italic", "script", "gothic", "double-struck", "sans-bold", "sans-italic", "monospace", "circled",
-    "full-width", "small-caps", "strikethrough", "underline", "upside-down",
+    "full-width", "small-caps", "strikethrough", "underline", "upside-down", "plain",
 ];
 
 tool! {
     FancyTextTool, Social, "fancy-text", "Fancy Text Generator",
-    "Turn plain letters into bold, italic, script, circled, and other Unicode styles for bios and posts. Screen readers often cannot read these, so use them sparingly.",
-    keywords: ["fancy", "font", "bold", "italic", "unicode", "instagram", "bio"],
-    aliases: [],
+    "Turn plain letters into bold, italic, script, circled, and other Unicode styles for bios and posts, or back to plain letters. Screen readers often cannot read these, so use them sparingly.",
+    keywords: ["fancy", "font", "bold", "italic", "unicode", "instagram", "bio", "plain"],
+    aliases: [("fancy-to-plain", "Turn styled Unicode letters back into plain text", [("style", "plain")])],
     sample: "Hello World 2027",
-    inputs: [choice("style", "Style", "Unicode style, or `all` to compare", FANCY)],
+    inputs: [choice("style", "Style", "Unicode style, `all` to compare, or `plain` to undo styling", FANCY)],
     output: MultilineText "Styled Text",
     run: fancy_text,
 }
@@ -44,7 +45,7 @@ fn fancy_text(input: &ToolInput) -> Result<ToolOutput, ToolError> {
     let text = text(input)?;
     let style = pick(input, "style", "all");
     if style == "all" {
-        let rows: Vec<(&str, String)> = FANCY[1..].iter().filter_map(|s| Some((*s, stylise(text, s)?))).collect();
+        let rows: Vec<(&str, String)> = FANCY[1..FANCY.len() - 1].iter().filter_map(|s| Some((*s, stylise(text, s)?))).collect();
         return Ok(ToolOutput::text_only(report(&rows)));
     }
     match stylise(text, style) {
@@ -56,6 +57,20 @@ fn fancy_text(input: &ToolInput) -> Result<ToolOutput, ToolError> {
 fn stylise(text: &str, style: &str) -> Option<String> {
     let letter = |table: &str, c: char| table.chars().nth((c.to_ascii_lowercase() as u8 - b'a') as usize).unwrap_or(c);
     Some(match style {
+        "plain" => text
+            .chars()
+            .filter(|c| !matches!(c, '\u{332}' | '\u{336}'))
+            .flat_map(|c| match SMALL_CAPS.chars().position(|s| s == c) {
+                Some(i) => vec![(b'a' + i as u8) as char],
+                // Only styled letters and digits: ², ½, and ligatures mean something by themselves.
+                _ if matches!(c as u32, 0x1D400..=0x1D7FF | 0x2102..=0x2134 | 0x2460..=0x2468 | 0x24B6..=0x24EA | 0xFF01..=0xFF5E) => {
+                    let mut out = Vec::new();
+                    decompose_compatible(c, |d| out.push(d));
+                    out
+                }
+                _ => vec![c],
+            })
+            .collect(),
         "small-caps" => text.chars().map(|c| if c.is_ascii_lowercase() { letter(SMALL_CAPS, c) } else { c }).collect(),
         "strikethrough" | "underline" => {
             let mark = if style == "underline" { '\u{332}' } else { '\u{336}' };
@@ -612,6 +627,10 @@ mod tests {
         assert_eq!(out("fancy-text", "Ab1", &[("style", "bold")]), "𝐀𝐛𝟏");
         assert_eq!(out("fancy-text", "RhC", &[("style", "double-struck")]), "ℝ𝕙ℂ");
         assert_eq!(out("fancy-text", "hi!", &[("style", "upside-down")]), "¡ᴉɥ");
+        for style in ["bold", "script", "double-struck", "circled", "full-width", "small-caps", "strikethrough", "italic"] {
+            assert_eq!(out("fancy-to-plain", &out("fancy-text", "hCz x", &[("style", style)]), &[]), "hCz x", "{style}");
+        }
+        assert_eq!(out("fancy-to-plain", "x² ½ é", &[]), "x² ½ é");
         assert_eq!(out("fancy-text", "az", &[("style", "small-caps")]), "ᴀᴢ");
         bad("fancy-text", "a", &[("style", "wingdings")]);
 

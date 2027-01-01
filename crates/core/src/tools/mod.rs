@@ -5,7 +5,9 @@ pub mod business;
 pub mod business_ext;
 pub mod calc_ext;
 pub mod calculators;
+pub mod code_format;
 pub mod crypto;
+pub mod csv_ext;
 pub mod data;
 pub mod data_ext;
 pub mod design;
@@ -13,6 +15,7 @@ pub mod design_tools;
 pub mod dev_data_ext;
 pub mod dev_tools;
 pub mod developer;
+pub mod everyday;
 pub mod file_tools;
 pub mod files;
 pub mod images;
@@ -29,6 +32,7 @@ pub mod security_tools;
 pub mod social;
 pub mod social_ext;
 pub mod text;
+pub mod text_dev;
 pub mod text_ext;
 
 use crate::tool::Tool;
@@ -61,6 +65,10 @@ pub fn builtin_tools() -> Vec<Box<dyn Tool>> {
         Box::new(data_ext::JsonSchemaGenTool),
         Box::new(data_ext::MockDataTool),
         Box::new(data_ext::XlsxToCsvTool),
+        Box::new(csv_ext::CsvColumnsTool),
+        Box::new(csv_ext::CsvStatsTool),
+        Box::new(csv_ext::CsvFormatTool),
+        Box::new(csv_ext::CsvChartTool),
         // 2. Developer (21)
         Box::new(developer::RegexTestTool),
         Box::new(developer::CronExplainTool),
@@ -83,6 +91,17 @@ pub fn builtin_tools() -> Vec<Box<dyn Tool>> {
         Box::new(dev_tools::CidrSplitTool),
         Box::new(dev_tools::UserAgentTool),
         Box::new(dev_tools::DockerToComposeTool),
+        Box::new(code_format::CodeFormatTool),
+        Box::new(text_dev::RegexSplitTool),
+        Box::new(text_dev::RegexLibraryTool),
+        Box::new(text_dev::GithubUrlTool),
+        Box::new(text_dev::IpConvertTool),
+        Box::new(text_dev::QueryStringTool),
+        Box::new(text_dev::CommitMessageTool),
+        Box::new(text_dev::BranchNameTool),
+        Box::new(text_dev::GitCommandsTool),
+        Box::new(text_dev::HttpHeaderInfoTool),
+        Box::new(text_dev::AsciiTableTool),
         // 3. Text & Writing (19)
         Box::new(text::MarkdownPreviewTool),
         Box::new(text::TextDiffTool),
@@ -103,6 +122,8 @@ pub fn builtin_tools() -> Vec<Box<dyn Tool>> {
         Box::new(text_ext::NatoAlphabetTool),
         Box::new(text_ext::LetterFrequencyTool),
         Box::new(text_ext::DuplicateWordsTool),
+        Box::new(text_dev::RepeatedPhrasesTool),
+        Box::new(text_dev::ShowWhitespaceTool),
         // 4. Crypto & Security (19)
         Box::new(crypto::HashTool),
         Box::new(crypto::HmacTool),
@@ -205,6 +226,15 @@ pub fn builtin_tools() -> Vec<Box<dyn Tool>> {
         Box::new(calc_ext::GpaCalcTool),
         Box::new(calc_ext::RatioCalcTool),
         Box::new(calc_ext::QuadraticSolverTool),
+        Box::new(everyday::UnitPriceTool),
+        Box::new(everyday::ElectricityCostTool),
+        Box::new(everyday::FuelCostTool),
+        Box::new(everyday::PaceCalcTool),
+        Box::new(everyday::WeightedAverageTool),
+        Box::new(everyday::CalorieCalcTool),
+        Box::new(everyday::ScreenDpiTool),
+        Box::new(everyday::RandomPickTool),
+        Box::new(everyday::DateInfoTool),
         // 9. Files & Archives (10)
         Box::new(files::GzipCodecTool),
         Box::new(files::ZipInspectTool),
@@ -230,6 +260,12 @@ pub fn builtin_tools() -> Vec<Box<dyn Tool>> {
         Box::new(business_ext::NpvIrrTool),
         Box::new(business_ext::SalaryConvertTool),
         Box::new(business_ext::BarcodeTool),
+        Box::new(everyday::AdMetricsTool),
+        Box::new(everyday::CommissionCalcTool),
+        Box::new(everyday::FreelanceRateTool),
+        Box::new(everyday::TimesheetTool),
+        Box::new(everyday::ExpenseReportTool),
+        Box::new(everyday::InflationCalcTool),
         // 11. Social & Marketing (11)
         Box::new(social::QrCodeTool),
         Box::new(social::UtmBuilderTool),
@@ -242,6 +278,7 @@ pub fn builtin_tools() -> Vec<Box<dyn Tool>> {
         Box::new(social_ext::SitemapXmlTool),
         Box::new(social_ext::SchemaMarkupTool),
         Box::new(social_ext::SerpPreviewTool),
+        Box::new(text_dev::CaptionFormatTool),
         // 12. Audio & Media (2)
         Box::new(audio::WavSynthTool),
         Box::new(audio::WavInspectTool),
@@ -256,7 +293,7 @@ mod tests {
     #[test]
     fn registry_registers_all_197_tools_across_12_categories_with_unique_ids() {
         let reg = ToolRegistry::new();
-        assert_eq!(reg.all().len(), 197);
+        assert_eq!(reg.all().len(), 230);
         let mut ids = BTreeSet::new();
         for t in reg.all() {
             let m = t.metadata();

@@ -68,7 +68,7 @@ pub fn read_table(text: &str, delimiter: &str) -> Result<Table, ToolError> {
 
 impl Table {
     /// Finds a column by exact name, name ignoring case, or 1-based number.
-    fn column(&self, name: &str) -> Result<usize, ToolError> {
+    pub fn column(&self, name: &str) -> Result<usize, ToolError> {
         let name = name.trim();
         let find = |f: &dyn Fn(&str) -> bool| self.headers.iter().position(|h| f(h.trim()));
         find(&|h| h == name)
@@ -77,17 +77,17 @@ impl Table {
             .ok_or_else(|| err(format!("column `{name}` not found. Columns: {}", self.headers.join(", "))))
     }
 
-    fn columns(&self, names: &str) -> Result<Vec<usize>, ToolError> {
+    pub fn columns(&self, names: &str) -> Result<Vec<usize>, ToolError> {
         names.split(',').filter(|n| !n.trim().is_empty()).map(|n| self.column(n)).collect()
     }
 
-    fn output(&self) -> Result<ToolOutput, ToolError> {
+    pub fn output(&self) -> Result<ToolOutput, ToolError> {
         let out = write_rows(std::iter::once(&self.headers).chain(&self.rows), self.delimiter)?;
         Ok(ToolOutput::text_only(out).with_meta("rows", self.rows.len().to_string()).with_meta("columns", self.headers.len().to_string()))
     }
 }
 
-fn write_rows<'a>(rows: impl Iterator<Item = &'a Vec<String>>, delimiter: u8) -> Result<String, ToolError> {
+pub fn write_rows<'a>(rows: impl Iterator<Item = &'a Vec<String>>, delimiter: u8) -> Result<String, ToolError> {
     let mut writer = csv::WriterBuilder::new().delimiter(delimiter).flexible(true).from_writer(Vec::new());
     for row in rows {
         writer.write_record(row).map_err(failed)?;
@@ -95,7 +95,7 @@ fn write_rows<'a>(rows: impl Iterator<Item = &'a Vec<String>>, delimiter: u8) ->
     String::from_utf8(writer.into_inner().map_err(failed)?).map_err(failed)
 }
 
-fn delimiter_field() -> FieldSpec {
+pub fn delimiter_field() -> FieldSpec {
     choice("delimiter", "Delimiter", "Character between cells", DELIMITERS)
 }
 

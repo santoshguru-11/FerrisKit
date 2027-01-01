@@ -62,17 +62,19 @@ fn find_replace(input: &ToolInput) -> Result<ToolOutput, ToolError> {
 
 tool! {
     TextExtractTool, Text, "text-extract", "Extract Emails, URLs & Numbers",
-    "Pull every email address, link, phone-like number, or number out of any text, one per line.",
+    "Pull every email address, link, phone-like number, number, hashtag, or @mention out of any text, one per line.",
     keywords: ["extract", "email", "url", "link", "phone", "number", "scrape"],
     aliases: [
         ("extract-emails", "List the email addresses in a text", [("kind", "emails")]),
         ("extract-urls", "List the links in a text", [("kind", "urls")]),
         ("extract-phones", "List the phone-like numbers in a text", [("kind", "phones")]),
         ("extract-numbers", "List the numbers in a text", [("kind", "numbers")]),
+        ("extract-hashtags", "List the hashtags in a text", [("kind", "hashtags")]),
+        ("extract-mentions", "List the @mentions in a text", [("kind", "mentions")]),
     ],
     sample: "Write to ana@example.com or call +1 (555) 010-2000. Details: https://example.com/a?b=1. Price: 1,299.50",
     inputs: [
-        choice("kind", "Extract", "What to look for", &["emails", "urls", "phones", "numbers"]),
+        choice("kind", "Extract", "What to look for", &["emails", "urls", "phones", "numbers", "hashtags", "mentions"]),
         choice("unique", "Remove Duplicates", "List each value once", &["yes", "no"]),
     ],
     output: MultilineText "Matches",
@@ -87,6 +89,8 @@ fn text_extract(input: &ToolInput) -> Result<ToolOutput, ToolError> {
         "urls" => r#"(?i)(?:https?://|www\.)[^\s<>"`{}|\\^]+"#,
         "phones" => r"\+?\(?\d[\d ().\-]{5,}\d",
         "numbers" => r"[-+]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:[eE][-+]?\d+)?",
+        "hashtags" => r"#[\p{L}\p{N}_]*[\p{L}_][\p{L}\p{M}\p{N}_]*",
+        "mentions" => r"@[A-Za-z0-9_](?:[A-Za-z0-9_.\-]*[A-Za-z0-9_])?",
         other => return unsupported("kind", other),
     };
     let re = Regex::new(pattern).map_err(failed)?;
@@ -98,6 +102,8 @@ fn text_extract(input: &ToolInput) -> Result<ToolOutput, ToolError> {
         match kind {
             "urls" => value = trim_url(value),
             "phones" if !looks_like_phone(value) => continue,
+            // Skips addresses such as a@b.com and links such as /page#part.
+            "hashtags" | "mentions" if text[..m.start()].ends_with(|c: char| c.is_alphanumeric() || matches!(c, '/' | '&' | '.' | '_' | '-' | '=' | '?')) => continue,
             // `2024-01` is two numbers, not 2024 and -1.
             "numbers" if value.starts_with(['-', '+']) && text[..m.start()].ends_with(|c: char| c.is_alphanumeric()) => value = &value[1..],
             _ => {}
@@ -663,7 +669,7 @@ fn letter_frequency(input: &ToolInput) -> Result<ToolOutput, ToolError> {
 }
 
 /// Words with their byte offset; apostrophes inside a word belong to it.
-fn words(s: &str) -> Vec<(usize, &str)> {
+pub fn words(s: &str) -> Vec<(usize, &str)> {
     let inner = |c: char| c.is_alphanumeric() || matches!(c, '\'' | '’');
     let mut out = Vec::new();
     let mut start = None;
@@ -721,6 +727,12 @@ fn duplicate_words(input: &ToolInput) -> Result<ToolOutput, ToolError> {
 #[cfg(test)]
 mod tests {
     use crate::tools::util::testing::*;
+
+    #[test]
+    fn tags_and_mentions() {
+        assert_eq!(out("extract-hashtags", "#Rust and #été2027 at a.com/x#top, #42 &#39;", &[]), "#Rust\n#été2027");
+        assert_eq!(out("extract-mentions", "Hi @ana.b, mail me@x.com or @ben.", &[]), "@ana.b\n@ben");
+    }
 
     #[test]
     fn find_and_extract() {
