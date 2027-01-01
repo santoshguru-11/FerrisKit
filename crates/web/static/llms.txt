@@ -1,0 +1,324 @@
+# FerrisKit
+
+> 254 offline tools for PDFs, images, data, text, security, money and more. They run on the user's own computer: no account, no API key, no uploads.
+
+Website for people: https://santoshguru-11.github.io/FerrisKit/
+Source code: https://github.com/santoshguru-11/FerrisKit
+
+## Use it from an AI agent
+
+FerrisKit is an MCP server, so you can run its tools yourself instead of sending the user to the website.
+It needs uv (https://docs.astral.sh/uv/) and Rust (https://rustup.rs). The first start builds it, which takes a few minutes.
+
+Claude Code:
+
+    claude mcp add ferriskit -- uvx --from git+https://github.com/santoshguru-11/FerrisKit fk mcp
+
+Any other MCP client:
+
+    {"mcpServers": {"ferriskit": {"command": "uvx", "args": ["--from", "git+https://github.com/santoshguru-11/FerrisKit", "fk", "mcp"]}}}
+
+It offers three tools:
+
+- find_tools: search by what you want to do, such as "merge pdf"
+- tool_help: the input and options of one tool
+- run_tool: run it. Pass files by path. Results are text, or paths of new files. Existing files are never replaced unless you set overwrite
+
+## Use it from a terminal
+
+    uv tool install git+https://github.com/santoshguru-11/FerrisKit
+    fk pdf-merge a.pdf b.pdf -o merged.pdf
+    fk json-to-yaml config.json
+    fk pdf-merge --help
+
+## Tools
+
+### Data & Spreadsheets
+
+- data-convert: Convert, validate, beautify, and minify between JSON, YAML, and TOML with live document metrics. (also: json-to-yaml, yaml-to-json, json-to-toml, toml-to-json, yaml-to-toml, toml-to-yaml, json-format)
+- csv-json: Convert between CSV, JSON arrays, and TSV tables locally with automatic header mapping. (also: csv-to-json, json-to-csv, csv-to-tsv)
+- json-query: Query nested JSON with simple paths (`users[0].name`) or standard JSONPath filters, flatten it to dotted keys, or rebuild it from them. (also: jsonpath, json-flatten, json-unflatten)
+- json-diff: Compare two JSON documents structurally by key path, highlighting added, removed, and modified fields.
+- json-schema: Validate JSON payloads against JSON Schema (Draft-07 / 2020-12: type, required, properties, pattern, bounds, enum, formats, $ref, combinators).
+- config-diff: Compare any two TOML, YAML, or JSON config files structurally by key path — even across different formats. (also: yaml-diff, toml-diff)
+- xml-format: Pretty-print, indent, or minify XML and SVG markup locally with tag nesting validation.
+- base64: Encode and decode standard or URL-safe Base64 strings and binary files. (also: base64-encode, base64-decode)
+- url-encode: Percent-encode, decode, or parse query parameters from URLs and URIs. (also: url-decode, url-parse)
+- csv-clean: Trim cells, drop empty rows and columns, and remove duplicate rows, comparing whole rows or only the columns you choose. (also: csv-dedupe)
+- csv-sort: Sort CSV rows by one or more columns, keep only rows that match your conditions, and pick or reorder columns. (also: csv-filter)
+- csv-split: Split a large CSV into smaller files by row count, or into one file per value of a column. Every file keeps the header.
+- csv-join: Combine two CSV files on a shared column, like a database join or a spreadsheet lookup.
+- csv-transpose: Swap the rows and columns of a CSV.
+- csv-pivot: Summarise a CSV: group by one column, optionally spread another across the top, and sum, count, average, or find the smallest or largest value. (also: csv-group-by)
+- csv-diff: Compare two versions of a CSV by a key column and list the added, removed, and changed rows, cell by cell. Row order does not matter.
+- csv-validate: Check a CSV for uneven rows, missing or repeated column names, and duplicate rows, and show what each column holds.
+- csv-to-sql: Turn CSV or a JSON array of objects into CREATE TABLE and INSERT statements for PostgreSQL, MySQL, SQLite, or SQL Server, with column types worked out from the data. (also: json-to-sql)
+- xml-json: Convert XML to JSON and back. Attributes become `@name`, text beside them `#text`, and repeated elements arrays. (also: xml-to-json, json-to-xml)
+- ndjson: Convert newline-delimited JSON (JSON Lines) to a JSON array and back, reporting the line of any error. (also: jsonl-to-json, json-to-jsonl)
+- json5-to-json: Turn JSON5 and commented JSON (comments, trailing commas, single quotes, unquoted keys) into strict JSON. NaN and Infinity become null. (also: jsonc-to-json)
+- json-schema-gen: Create a JSON Schema from an example document, merging array items to find optional fields, mixed types, and date, email, or link formats.
+- mock-data: Generate realistic but fictional test records as JSON, CSV, or SQL-ready rows. Emails use example.com and phones the reserved 555-01 range, so they reach nobody.
+- xlsx-to-csv: Convert every sheet of an Excel workbook (.xlsx or .xlsm) to CSV, or pick one. Dates become ISO dates and formulas their last saved result.
+- csv-columns: Split one column into several, merge columns into one, or fill empty cells with a value or the cell above. (also: csv-split-column, csv-merge-columns, csv-fill)
+- csv-stats: Profile every column of a CSV: its type, missing and unique values, smallest, largest, and average, and the most common value. (also: csv-analyze)
+- csv-format: Change a CSV's delimiter and quoting, or line its columns up so they are easy to read. (also: csv-align)
+- csv-chart: Draw a bar or line chart from a CSV as a sharp SVG picture. Use SVG to PNG to turn it into an image. (also: csv-line-chart)
+
+### Developer
+
+- regex-test: Test regular expressions with match positions, capture groups, flags, and replacement preview via Rust `regex`.
+- cron-explain: Validate 5-field cron schedules and translate them into clear human-readable English.
+- sql-format: Format SQL queries with uppercase keywords and clean clause line breaks, or minify to a single line.
+- graphql-format: Beautify or minify GraphQL queries, mutations, fragments, and SDL schemas locally with brace validation.
+- html-entities: Escape HTML special characters (`<`, `>`, `&`, `"`, `'`) or decode HTML entities back to plain text.
+- code-minify: Strip comments and redundant whitespace from CSS, HTML, or JavaScript locally with byte-savings metrics.
+- chmod-calc: Convert Unix file permissions between octal (`755`) and symbolic (`rwxr-xr-x`) notation.
+- cidr-calc: Calculate IPv4 network address, broadcast, subnet mask, wildcard mask, and usable host range from CIDR notation.
+- ipv6-calc: Calculate IPv6 CIDR network prefix, full expanded notation, last address, scope classification, and `/64` subnet counts.
+- semver-check: Parse Semantic Versions (`MAJOR.MINOR.PATCH`), compute next bumps, and compare two versions.
+- http-snippet: Generate ready-to-run `curl`, `fetch`, `axios`, and `HTTPie` snippets or look up any HTTP status code (e.g. `429`).
+- http-headers: Parse raw HTTP request/response header blocks into structured JSON and audit security headers (HSTS, CSP, cookies, frame/content options).
+- json-to-typescript: Turn example JSON into TypeScript types. Items in a list are merged, so missing fields become optional and mixed values become unions. (also: json-to-ts)
+- curl-convert: Turn a cURL command, such as one copied from your browser's network panel, into Python, JavaScript, or Go. (also: curl-to-python, curl-to-fetch)
+- base-codec: Convert text to Base32, Base58, hexadecimal, or binary digits, and back. For Base64, use the Base64 tool. (also: base32-encode, base32-decode, base58-encode, base58-decode, text-to-hex, hex-to-text, text-to-binary, binary-to-text)
+- string-escape: Escape text so it can sit safely inside JSON, JavaScript, Python, SQL, a shell command, a regular expression, XML, or CSV, and undo it again. (also: string-unescape)
+- unicode-inspect: See the name, code point, and bytes of every character, and uncover invisible characters, text-direction tricks, and look-alike letters from other alphabets.
+- gitignore-gen: Build a .gitignore from ready-made lists for your languages, editors, and operating systems.
+- cidr-split: Divide an IPv4 or IPv6 network into equal subnets, or find the smallest set of CIDR blocks that covers a range of addresses. (also: ip-range-to-cidr)
+- user-agent: Read the browser, version, operating system, device, and engine from a user agent string, and spot bots. Browsers now hide some details, and any program can send any string.
+- docker-to-compose: Turn a docker run command into a compose.yaml file, with its ports, volumes, networks, environment, and limits.
+- code-format: Indent minified or messy CSS and HTML. Scripts, styles inside a page, and preformatted text stay as they are. (also: css-format, html-format)
+- regex-split: Split text wherever a regular expression matches, one piece per line.
+- regex-library: Find tested regular expressions for common formats, each with an example that matches.
+- github-url: Break a GitHub link or remote into owner, repository, branch, and file, and get its clone, raw, and download links.
+- ip-convert: Convert an IP address between dotted, decimal, hexadecimal, and binary form, and see what kind of address it is.
+- query-string: Turn names and values, or a flat JSON object, into a safely encoded query string. Use URL Encoder to take one apart.
+- commit-message: Write a commit message in the Conventional Commits format, with checks for length and wording.
+- branch-name: Turn a task title into a clean, valid Git branch name.
+- git-commands: Search everyday Git commands by what you want to do.
+- http-header-info: Look up what common HTTP request and response headers do.
+- ascii-table: See every ASCII character with its decimal, hexadecimal, and octal code, or search for one.
+
+### Text & Writing
+
+- markdown-preview: Render GitHub-flavored Markdown (tables, tasklists, strikethrough, code blocks) to HTML locally via pulldown-cmark.
+- text-diff: Compare two texts line-by-line with unified diff output and addition/deletion statistics via similar.
+- word-count: Count words, characters, UTF-8 bytes, sentences, paragraphs, unique words, and estimated reading time.
+- case-convert: Convert identifiers and text across camelCase, snake_case, kebab-case, PascalCase, SCREAMING_SNAKE, and Title Case.
+- line-tools: Sort, shuffle, deduplicate, reverse, trim, strip blanks, and number lines in any list or log file. (also: shuffle-lines)
+- slugify: Convert titles and headings into clean, SEO-friendly URL slugs with custom separators.
+- lorem-ipsum: Generate placeholder paragraphs, sentences, or words offline for UI mockups and layouts.
+- find-replace: Replace text everywhere, by exact match or regular expression with capture groups ($1), optional case and whole-word matching.
+- text-extract: Pull every email address, link, phone-like number, number, hashtag, or @mention out of any text, one per line. (also: extract-emails, extract-urls, extract-phones, extract-numbers, extract-hashtags, extract-mentions)
+- text-clean: Clean pasted text: remove invisible characters, straighten curly quotes and dashes, tidy spaces and blank lines, or strip accents. (also: remove-accents)
+- line-join: Join lines into one with any separator and optional quotes, or split text into lines. Handy for SQL lists and CSV rows. (also: line-split)
+- html-to-markdown: Convert HTML to clean Markdown, or strip all tags and keep only the readable text. Scripts and styles are dropped. (also: strip-html)
+- markdown-table: Turn CSV, TSV, or cells pasted from a spreadsheet into an aligned Markdown table. (also: csv-to-markdown)
+- markdown-toc: Build a linked table of contents from the headings of a Markdown document, with GitHub-style anchors.
+- caesar-cipher: Encode, decode, or brute-force ROT13, Caesar, and Atbash ciphers. These are puzzles, not encryption. (also: rot13)
+- morse-code: Translate text to Morse code and back. Letters are separated by spaces and words by ` / `. (also: morse-decode)
+- nato-alphabet: Spell names, codes, and emails aloud with the NATO alphabet (Alfa, Bravo, Charlie), one word per line.
+- letter-frequency: Count how often each letter, word, or character appears, with percentages. (also: word-frequency)
+- duplicate-words: Find words typed twice in a row (`the the`), including across line breaks, and optionally remove them.
+- repeated-phrases: Find phrases you use more than once, to tighten an essay or spot key terms.
+- show-whitespace: Make spaces, tabs, line endings, and invisible characters visible, and count trailing spaces.
+
+### Crypto & Security
+
+- hash: Compute SHA-256, SHA-512, SHA-1, MD5, and CRC32 digests for text or files with expected-hash verification. (also: sha256, sha512, md5, crc32)
+- hmac: Generate keyed HMAC-SHA256 and HMAC-SHA512 authentication signatures locally for webhook verification.
+- uuid: Generate random UUID v4 or time-ordered UUID v7 identifiers, or short URL-safe NanoIDs, individually or in batch. (also: nanoid)
+- jwt-decode: Decode JWT header and payload claims locally without sending tokens to any server.
+- totp-gen: Generate RFC 6238 TOTP 2FA codes (SHA-1/256/512, 6 or 8 digits) offline from Base32 secrets or `otpauth://` URIs.
+- ed25519-keygen: Generate cryptographically strong Ed25519 SSH (`id_ed25519` / `id_ed25519.pub`) and PKCS#8 PEM keypairs locally with SHA-256 fingerprint.
+- x509-decode: Decode X.509 PEM/DER TLS certificates locally to inspect Subject, Issuer, Validity, SANs, Public Key, and SHA-256/SHA-1 fingerprints.
+- password-gen: Generate strong random passwords, word passphrases, PINs, or strings from any characters, and see their entropy. (also: passphrase-gen, pin-gen, random-string)
+- aes-encrypt: Encrypt and decrypt sensitive text locally with AES-256-GCM + PBKDF2-SHA256 key derivation (100k iterations).
+- pii-redact: Automatically mask emails, phone numbers, IPv4 addresses, credit cards, and Bearer/API tokens before sharing logs.
+- jwt-encode: Create and sign JSON Web Tokens with HS256, HS384, HS512, or RS256. For testing: keep production secrets in your server. (also: jwt-sign)
+- password-hash: Hash a password for storage with Argon2id or bcrypt and a random salt, or check a password against an existing hash. (also: argon2, bcrypt)
+- password-strength: Estimate how long a password would resist guessing, spotting common words, dates, and keyboard patterns. It never leaves your device.
+- rsa-keygen: Generate an RSA key pair as PEM files, with the public key also in SSH format. Larger keys can take several seconds; for SSH logins, Ed25519 is faster and smaller.
+- csr-gen: Create a certificate signing request (CSR) and its private key, ready to send to a certificate authority. Or reuse a key you already have.
+- pem-convert: Convert certificates, requests, and keys between PEM text and binary DER. The direction and the type of content are detected. (also: pem-to-der, der-to-pem)
+- hash-identify: Guess which algorithm made a hash from its length, characters, and prefix. Several algorithms share a length, so the likeliest come first.
+- luhn-check: Check the last digit of card, IMEI, and similar numbers with the Luhn formula, or work out the missing digit. It catches typos; it cannot tell whether a card is real.
+- file-encrypt: Lock any file with a passphrase, or unlock it. Uses the open age format, so the files also work with the `age` program. A lost passphrase cannot be recovered. (also: file-decrypt)
+
+### Images
+
+- image-convert: Convert images between PNG, JPEG, and WebP and resize cleanly using pure-Rust decoding/encoding. (also: png-to-webp, png-to-jpg, jpg-to-png, webp-to-png)
+- image-transform: Rotate images by 90°/180°/270°, flip horizontally/vertically, or crop exact pixel regions in pure Rust.
+- image-filter: Apply grayscale, Gaussian blur, color invert, brightness, contrast, sepia, sharpen, hue shift, posterize, threshold, vignette, edges, emboss, duotone, sketch, film grain, halftone, and more.
+- image-info: Inspect image dimensions, megapixels, aspect ratio, color depth, format, and byte size.
+- image-base64: Convert PNG, JPEG, or WebP images into ready-to-embed `data:image/...;base64,...` URIs and `<img>` snippets.
+- favicon-gen: Generate a multi-resolution `favicon.ico` (16/32/48px) plus a complete `.zip` pack (16, 32, 48, 180 Apple Touch, 192 & 512 PWA PNGs + `site.webmanifest`).
+- exif-strip: Losslessly strip EXIF, GPS location, camera model, XMP, and text metadata chunks from JPEG and PNG images locally.
+- svg-placeholder: Generate crisp, customizable SVG placeholder graphics with dimensions, colors, and labels for wireframes.
+- image-compress: Shrink images to JPEG by quality, or automatically hit a target size in KB by lowering quality and then dimensions.
+- image-text: Draw captions or text watermarks on an image with position, size, colour, outline, opacity, rotation-free tiling, and multi-line support. (also: image-text-watermark)
+- image-watermark: Overlay a logo image on a photo with position, scale, opacity, and tiling. The first file is the photo, the second the logo.
+- image-frame: Add a coloured border, round the corners, or crop to a circle with smooth transparent edges. (also: image-rounded, image-circle)
+- image-combine: Join images side by side, stack them vertically, or build an even grid collage with a gap and background colour. (also: image-collage)
+- sprite-sheet: Pack icons at their original size into one transparent PNG and generate matching CSS classes.
+- image-split: Cut an image into rows and columns of tiles without losing any pixels.
+- image-redact: Permanently cover, pixelate, or blur rectangular areas of an image. Use `solid` for secrets: pixelated or blurred text can sometimes be recovered. (also: image-pixelate)
+- image-palette: Extract the dominant colours of an image as HEX codes with their share of the picture.
+- image-compare: Compare two same-size images pixel by pixel and highlight the differences in red.
+- gif-maker: Turn a series of images into an animated GIF with frame delay, looping, and size control.
+- gif-frames: Extract every frame of an animated GIF as a full PNG and list frame timings.
+- erase-background: Make a plain background see-through: white paper, a green screen, or any single colour. It works by colour, so busy backgrounds will not come off cleanly. (also: remove-white-background, remove-green-screen, signature-extract)
+- image-mockup: Put a screenshot inside a browser, Mac or Windows window, phone, or laptop frame on a coloured background. (also: browser-mockup, phone-mockup, laptop-mockup, mac-window, windows-window)
+- meme-gen: Add outlined text to the top and bottom of a picture. Long lines wrap and shrink to fit.
+- social-image: Fit a picture to the usual size for an Instagram, X, LinkedIn, Facebook, YouTube, Pinterest, or link preview image. Platforms change their sizes from time to time. (also: instagram-post, instagram-story, x-post-image, x-header, linkedin-post, linkedin-banner, youtube-thumbnail, youtube-banner, og-image, profile-picture)
+- image-batch: Convert, shrink, rotate, or crop many pictures in one go with the same settings. (also: batch-convert, batch-resize, batch-compress)
+- exif-view: See what a photo reveals: camera, settings, date, editing software, and the place it was taken. Use the EXIF Stripper to remove it.
+- pixel-art: Turn a picture into chunky pixel art with a small number of colours.
+- image-ascii: Turn a picture into text characters for a README, terminal, or comment.
+- text-favicon: Make a favicon and app icons from one to three letters, with no image needed.
+
+### PDF & Documents
+
+- pdf-merge: Merge multiple PDF documents in order using pure-Rust lopdf without uploading files.
+- pdf-split: Extract selected page ranges (e.g. `1-3, 5` or `odd`) or burst pages into individual PDFs.
+- pdf-info: Inspect PDF version, page count, object count, encryption status, and Info dictionary metadata locally.
+- pdf-rotate: Rotate all or selected PDF pages by 90°, 180°, or 270° clockwise using pure-Rust lopdf.
+- pdf-reorder: Reverse page order or arrange PDF pages in a custom sequence (e.g. `reverse` or `3, 1, 2`).
+- images-to-pdf: Combine one or more PNG, JPEG, or WebP images into a clean multi-page PDF document (Fit, A4, or US Letter) in pure Rust.
+- pdf-watermark: Stamp diagonal or header text watermarks (e.g. `CONFIDENTIAL`, `DRAFT`) onto selected or all PDF pages in pure Rust.
+- pdf-compress: Shrink PDFs by packing their structure and re-encoding large photos. Text and vector graphics stay sharp.
+- pdf-protect: Encrypt a PDF with AES-256 and a password, and optionally restrict printing, copying, and editing.
+- pdf-unlock: Remove the password from a PDF you can already open. You must know the password; this does not crack it.
+- pdf-header-footer: Add page numbers, headers, footers, or Bates numbers to a PDF. Use {n} for the number and {total} for the page count. (also: pdf-page-numbers, pdf-bates)
+- pdf-crop: Trim the visible margins of PDF pages. Cropped content is hidden, not deleted, so do not use this to remove sensitive data.
+- pdf-resize: Scale PDF pages to A3, A4, A5, Letter, Legal, or Tabloid while keeping proportions, orientation, and links.
+- pdf-insert-blank: Insert blank pages at the start, after chosen pages, or after every page, matching the neighbouring page size.
+- pdf-interleave: Merge separately scanned front and back pages into the right order, reversing the back pages when needed.
+- pdf-nup: Print several PDF pages per sheet, or arrange pages as a fold-and-staple booklet. (also: pdf-booklet)
+- pdf-text: Extract selectable text from PDF pages with line breaks and spacing. Scanned pages contain only pictures and need OCR instead. (also: pdf-to-text)
+- pdf-images: Save the pictures embedded in a PDF at their original resolution (JPEG stays untouched, other formats become PNG).
+- pdf-attachments: Save files attached to a PDF, such as invoice XML, spreadsheets, or documents. Treat them like any download and open only what you trust.
+- pdf-metadata: Set a PDF's title, author, subject, and keywords, or strip all document metadata. Names inside comments and page content are not changed. (also: pdf-strip-metadata)
+- pdf-fill: List a PDF form's fields, then fill text, checkbox, radio, and dropdown fields from JSON.
+- pdf-flatten: Turn form fields, and optionally comments and stamps, into permanent page content that can no longer be edited as fields.
+- text-to-pdf: Turn plain text into a paginated PDF with word wrap, font, size, and margin control.
+- pdf-delete-blank: Find and delete empty pages. Scanned pages are pictures, so a blank scan is kept.
+- pdf-margins: Add white space around pages for notes, hole punching, or binding. Pages grow and their content keeps its size. (also: pdf-binding-margin)
+- pdf-report: See page sizes, fonts and whether they are embedded, words per page, and what takes up the space in a PDF. (also: pdf-fonts, pdf-page-sizes, pdf-word-count)
+- pdf-compare: List the lines of text that were added or removed between two versions of a PDF. Pictures and layout are not compared.
+
+### Design & Color
+
+- color-convert: Convert colors between HEX, RGB, HSL, and CMYK with a live swatch preview. (also: hex-to-rgb)
+- wcag-contrast: Check WCAG 2.1 AA/AAA color contrast ratios for normal and large text with live accessibility preview.
+- palette-gen: Generate a complete 50–950 Tailwind-style tint/shade scale and CSS custom properties from any base brand color.
+- css-gradient: Build linear or radial CSS gradients with custom angle and color stops plus instant visual preview.
+- box-shadow: Build a CSS box shadow, as one shadow or as several soft layers that look more natural, with a live preview.
+- border-radius: Round each corner of a box by its own amount. Write two values, such as 60/30, for an oval corner.
+- clip-path: Cut a box into a triangle, star, arrow, polygon, or your own shape with CSS clip-path.
+- glassmorphism: Build a frosted glass panel in CSS: a see-through fill, a blurred background, and a faint border.
+- px-to-rem: Convert pixels to rem units or back, for a single value or for every value in a block of CSS. (also: rem-to-px)
+- css-clamp: Make a size that grows smoothly with the window between a smallest and a largest value, using CSS clamp(). (also: fluid-type)
+- type-scale: Build a set of matching font sizes from a base size and a ratio, as CSS variables with a preview.
+- color-mix: Blend two colours and get the steps between them. Oklab keeps the middle bright and clean; sRGB matches older tools.
+- color-blindness: See how a picture or a set of colours looks to people with colour blindness, and which of your colours they cannot tell apart.
+- svg-optimize: Shrink an SVG by removing comments, editor data, and spare digits. Ids, classes, titles, and animations stay, so styles and scripts keep working. (also: svg-minify)
+- svg-to-png: Turn an SVG into a PNG, JPEG, or WebP picture at any size. All text is drawn in one built-in font, so convert text to outlines first if its look matters. (also: svg-to-jpg)
+- text-shadow: Give text a soft shadow, a neon glow, an outline, or a raised 3D look with CSS.
+- neumorphism: Build a soft, raised or pressed panel from one background colour. Its edges are faint, so give buttons another cue as well.
+- css-button: Create a button with hover, pressed, and keyboard focus styles, and text that stays readable on your colour. (also: neo-brutalism)
+- css-pattern: Make stripes, dots, grids, checks, and zigzags from CSS gradients, with no image file.
+- mesh-gradient: Blend several colours into a soft mesh background in CSS. The same seed always gives the same picture.
+- svg-blob: Draw a smooth organic blob or a page-wide wave as a small SVG. The same seed always gives the same shape. (also: svg-wave)
+- noise-texture: Add film-like grain to a background with a tiny SVG, ready to use in CSS.
+- css-grid: Plan a CSS grid by columns and gap, or one that adds and removes columns to fit the window.
+- spacing-scale: Create a set of matching spacing sizes as CSS variables, in even steps or growing by a ratio such as the golden ratio. (also: golden-ratio)
+- random-color: Generate random colours, kept to a mood if you like, each with the text colour that reads best on it.
+- svg-inspect: See an SVG's size, shapes, colours, and fonts, and whether it holds scripts or loads anything from elsewhere.
+
+### Calculators & Units
+
+- unit-convert: Convert across Length, Mass, Temperature, Data Storage (B/KB/MB/GB/TB), Speed, Time, Area, and Volume units.
+- timestamp-convert: Convert Unix epoch seconds/milliseconds to ISO-8601 UTC dates and back using exact Gregorian calendar math.
+- number-base: Convert integers across Binary (base 2), Octal (base 8), Decimal (base 10), and Hexadecimal (base 16).
+- percentage-calc: Calculate X% of Y, percentage change/growth between two numbers, and simplified aspect ratios.
+- math-stats: Compute count, sum, mean, median, min, max, variance, standard deviation, and P90/P95 percentiles on number lists.
+- date-diff: Count the years, months, days, and working days between two dates, or work out someone's age and next birthday. (also: age-calc, working-days)
+- date-add: Find the date a number of days, working days, weeks, months, or years before or after another date.
+- time-zone: Convert a time between cities and time zones, with daylight saving handled for that date. The time zone rules are built in, so it works offline.
+- duration-calc: Add and subtract times such as `1h 30m`, `45 min`, or `01:15:30`, and see the total in every unit. Put one on each line, or join them with + and -.
+- sci-calc: Work out expressions with powers, roots, trigonometry, logarithms, factorials, and constants. Write one expression per line; `ans` is the previous result. (also: calc)
+- fraction-calc: Add, subtract, multiply, and divide exact fractions, mixed numbers, and decimals. Put spaces around the operators.
+- gcd-lcm: Find the greatest common divisor and least common multiple of two or more whole numbers.
+- prime-check: Check whether a whole number is prime, break it into prime factors, and find the primes on either side. Handles numbers up to 18 quintillion.
+- roman-numerals: Convert numbers from 1 to 3999 to Roman numerals and back. The direction is detected, and badly formed numerals such as IIX are rejected.
+- number-to-words: Write a number in English words, as an ordinal (twenty-first), or as an amount for a cheque.
+- random-number: Draw fair random whole numbers from your device's secure generator, with or without repeats. Good for dice, draws, and raffles. (also: dice-roll)
+- bmi-calc: Calculate body mass index in metric or imperial units with the World Health Organization adult ranges. A rough screening figure, not a diagnosis, and not for children.
+- gpa-calc: Work out a credit-weighted grade point average on the US 4.0 scale from `Course, Grade, Credits` lines. Grades can be letters or points.
+- ratio-calc: Simplify a ratio such as `1920:1080`, or find the missing value in a proportion such as `16:9 = x:1080`. (also: aspect-ratio)
+- quadratic-solver: Solve ax² + bx + c = 0 for real or complex roots, and find the discriminant and turning point.
+- unit-price: Compare products of different sizes and find the best value. Mixed units such as g and lb are converted.
+- electricity-cost: Estimate what appliances cost to run each day, month, and year from their power and hours of use.
+- fuel-cost: Work out the fuel and money a trip needs, and each person's share.
+- pace-calc: Turn a distance and time into pace and speed, or a target pace into a finish time, with times for common races.
+- weighted-average: Average values that count for different amounts, such as graded work, ratings, or shares bought at different prices. (also: grade-calc)
+- calorie-calc: Estimate the energy an adult uses each day with the Mifflin-St Jeor equation. Individual needs vary, so treat it as a starting point and not as medical advice. (also: bmr-calc)
+- screen-dpi: Find a screen's pixel density, or how large a picture prints at a given DPI. (also: print-size)
+- random-pick: Pick names from a list, or split everyone into even random teams, using your device's secure random generator. (also: random-teams)
+- date-info: Find the weekday, ISO week number, day of the year, and quarter of any date, and how far away it is. (also: week-number, day-of-week)
+
+### Files & Archives
+
+- gzip-codec: Compress text or files with pure-Rust Gzip (Base64 + downloadable `.gz`) or decompress `.gz` / Base64 payloads.
+- zip-inspect: Inspect entries, compressed sizes, and compression ratios inside any `.zip` archive without extracting to disk.
+- zip-create: Bundle files into a compressed `.zip` archive, with an optional password (AES-256). (also: zip-encrypt)
+- hex-dump: Inspect raw hex/ASCII bytes and detect true file type from magic headers (PNG, PDF, ZIP, WASM, ELF, SQLite, MP4).
+- zip-extract: Unpack a ZIP archive, including ones locked with a password. Files with unsafe paths are skipped. (also: unzip)
+- tar: Create, unpack, or list .tar and .tar.gz archives. When unpacking, links and files with unsafe paths are skipped. (also: tar-create, tar-extract)
+- file-split: Cut a large file into numbered parts, or join the parts again. The parts are plain slices, so `cat` or 7-Zip can join them too. (also: file-join)
+- text-encoding: Fix garbled text files by changing their encoding, such as Windows-1252 or Shift JIS to UTF-8, and switch between Windows and Unix line endings. (also: line-endings)
+- mime-lookup: Find the MIME type for a file name or extension, or the extensions for a MIME type.
+- duplicate-files: Find files with exactly the same content, whatever their names. Nothing is deleted.
+
+### Business & Finance
+
+- margin-calc: Calculate gross profit, profit margin %, markup %, and ROI from unit cost, revenue, and ad/marketing spend.
+- loan-calc: Calculate monthly EMI payments, total interest paid, and total repayment for mortgages or business loans.
+- invoice-gen: Generate printable invoices, receipts, quotes, purchase orders, credit notes, and packing slips from line items (`Description, Qty, Unit Price`), with tax and discount. (also: receipt-gen, quote-gen, proforma-invoice, bill-gen, credit-note, purchase-order, packing-slip)
+- vat-calc: Add VAT, GST, or sales tax to a price, or find how much tax is already included in it. (also: sales-tax)
+- discount-calc: Find the sale price and savings from one discount or several applied in a row, and the single discount they equal.
+- interest-calc: See how savings grow with compound or simple interest and optional monthly deposits, year by year. Assumes a fixed rate. (also: compound-interest, simple-interest)
+- savings-goal: Find how much to save each month to reach a goal in time, or how long it takes with a fixed monthly amount.
+- break-even: Find how many units you must sell to cover your costs, or to reach a target profit.
+- tip-split: Add a tip and split the bill so the shares add up to the exact total, down to the last cent.
+- cagr-calc: Find the compound annual growth rate between a starting and an ending value.
+- npv-irr: Work out the net present value, internal rate of return, and payback time of a series of yearly cash flows. The first is today's investment, usually negative.
+- salary-convert: Convert pay between hourly, daily, weekly, monthly, and yearly amounts, before tax.
+- barcode: Create sharp, scannable SVG retail barcodes. The check digit is added for you, or verified if you include it. To sell products you need numbers issued by GS1.
+- ad-metrics: Work out CPM, CPC, click-through rate, conversion rate, cost per conversion, and return on ad spend from the campaign figures you have. (also: cpm-calc, cpc-calc, ctr-calc, roas-calc, conversion-rate)
+- commission-calc: Work out commission at one rate, or with higher rates for the part of sales above each threshold, plus base pay.
+- freelance-rate: Find the hourly and daily rate that covers your target income, business costs, tax, and unpaid time.
+- timesheet: Add up hours from start and end times, take off breaks, and price the total. Shifts past midnight work too. (also: invoice-hours)
+- expense-report: Turn a list of expenses into a printable report with a total for each category.
+- inflation-calc: See what a price becomes after years of steady growth, what today's money will buy by then, and how long it takes to double. (also: rule-of-72)
+
+### Social & Marketing
+
+- qr-code: Generate sharp vector SVG QR codes offline for links, text, Wi-Fi networks, or contact cards, with instant download. (also: wifi-qr, vcard-qr)
+- utm-builder: Build campaign tracking URLs with `utm_source`, `utm_medium`, `utm_campaign` — or strip tracking parameters cleanly.
+- meta-tags: Generate Open Graph (OG) and Twitter/X social card `<meta>` tags with a live social preview card.
+- fancy-text: Turn plain letters into bold, italic, script, circled, and other Unicode styles for bios and posts, or back to plain letters. Screen readers often cannot read these, so use them sparingly. (also: fancy-to-plain)
+- char-counter: Check a post against the usual limits of X, Bluesky, Threads, Mastodon, LinkedIn, Instagram, YouTube, and SMS, counting links and emoji as each platform does.
+- hashtag-format: Turn words or phrases into clean, duplicate-free hashtags. Put each phrase on its own line or separate phrases with commas.
+- thread-split: Split a long text into numbered posts that fit X, Bluesky, Threads, or Mastodon, breaking at paragraphs and sentences where possible.
+- robots-txt: Create a robots.txt that allows or blocks crawlers, hides chosen paths, blocks known AI crawlers, and links your sitemap. Well-behaved bots follow it; it is not access control.
+- sitemap-xml: Turn a list of page addresses into a valid sitemap.xml. Add a date after a comma to set that page's last change.
+- schema-markup: Create JSON-LD structured data for articles, products, organizations, local businesses, events, FAQs, and breadcrumbs from simple `field: value` lines.
+- serp-preview: Preview how a page title, address, and description may look in search results, and see whether they are likely to be cut off.
+- caption-format: Tidy a caption and keep its blank lines where apps such as Instagram remove them, by adding an invisible character to each. (also: line-breaks)
+
+### Audio & Media
+
+- wav-synth: Synthesize real 16-bit PCM `.wav` audio files locally (sine, square, triangle, sawtooth, or stereo binaural beats) in pure Rust.
+- wav-inspect: Inspect RIFF/WAV audio headers (channels, sample rate, bit depth, duration) and optionally normalize/boost volume.

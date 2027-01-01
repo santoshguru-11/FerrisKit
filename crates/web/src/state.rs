@@ -14,6 +14,8 @@ pub enum AppRoute {
     Favorites,
     Recent,
     Settings,
+    /// How AI agents can use FerrisKit. Opens with `?view=ai`.
+    Agents,
     Tool(String),
 }
 
@@ -35,6 +37,21 @@ pub struct AppState {
     pub is_tauri: bool,
 }
 
+fn search() -> String {
+    web_sys::window().and_then(|w| w.location().search().ok()).unwrap_or_default()
+}
+
+/// Keeps the address in step with the AI view, so it can be shared.
+pub fn show_in_address(agents: bool) {
+    if agents == search().contains("view=ai") {
+        return;
+    }
+    if let Some((window, path)) = web_sys::window().and_then(|w| w.location().pathname().ok().map(|p| (w, p))) {
+        let address = if agents { format!("{path}?view=ai") } else { path };
+        let _ = window.history().and_then(|h| h.replace_state_with_url(&wasm_bindgen::JsValue::NULL, "", Some(&address)));
+    }
+}
+
 impl AppState {
     pub fn new() -> Self {
         let initial_favs: Vec<String> = load_storage(KEY_FAVORITES)
@@ -49,7 +66,7 @@ impl AppState {
 
         let tool_count = registry().all().len();
         Self {
-            route: RwSignal::new(AppRoute::Home),
+            route: RwSignal::new(if search().contains("view=ai") { AppRoute::Agents } else { AppRoute::Home }),
             favorites: RwSignal::new(initial_favs),
             recent: RwSignal::new(initial_recent),
             dark_mode: RwSignal::new(initial_dark),
@@ -73,6 +90,12 @@ impl AppState {
         self.mobile_menu_open.set(false);
         let n = registry().all().len();
         self.set_status(format!("Ready · {n} pure-Rust tools across 12 categories"), true);
+    }
+
+    pub fn open_agents(&self) {
+        self.route.set(AppRoute::Agents);
+        self.mobile_menu_open.set(false);
+        self.set_status("AI agents can run every tool on your own computer", true);
     }
 
     pub fn open_settings(&self) {

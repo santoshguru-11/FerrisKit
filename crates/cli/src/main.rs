@@ -1,3 +1,5 @@
+mod mcp;
+
 use anyhow::{anyhow, bail, Context, Result};
 use clap::{Arg, ArgAction, ArgMatches, Command};
 use ferriskit_core::{FieldKind, FieldSpec, FilePayload, Tool, ToolInput, ToolRegistry, ToolSchema};
@@ -26,8 +28,16 @@ fn build_cli(registry: &ToolRegistry) -> Command {
                         .long("json")
                         .action(ArgAction::SetTrue)
                         .help("Output tool catalog as JSON"),
+                )
+                .arg(
+                    Arg::new("markdown")
+                        .long("markdown")
+                        .action(ArgAction::SetTrue)
+                        .conflicts_with("json")
+                        .help("Output the guide for AI agents that the website serves as llms.txt"),
                 ),
-        );
+        )
+        .subcommand(Command::new("mcp").about("Let AI agents use every tool, as an MCP server on stdin and stdout"));
 
     for tool in registry.all() {
         let meta = tool.metadata();
@@ -106,17 +116,16 @@ fn build_tool_subcommand(name: &'static str, about: &'static str, tool: &dyn Too
         let flag_name = field.name.replace('_', "-");
         let id = field.name.clone();
         let help = field.description.clone();
-        let arg = match field.kind {
-            FieldKind::Bool => Arg::new(id)
-                .long(flag_name)
-                .action(ArgAction::SetTrue)
-                .help(help),
-            _ => {
-                let mut a = Arg::new(id)
-                    .long(flag_name)
-                    .value_name("VALUE")
-                    .allow_hyphen_values(true)
-                    .help(help);
+        let kind = field.kind;
+        let arg = {
+            {
+                let mut a = Arg::new(id).long(flag_name).help(help);
+                a = if kind == FieldKind::Bool {
+                    // `--flag` turns it on, `--flag=false` turns off one that is on by default.
+                    a.value_name("true|false").num_args(0..=1).require_equals(true).default_missing_value("true").value_parser(["true", "false"])
+                } else {
+                    a.value_name("VALUE").allow_hyphen_values(true)
+                };
                 if let Some(default) = field.default {
                     a = a.default_value(default);
                 }
@@ -142,7 +151,9 @@ fn build_tool_subcommand(name: &'static str, about: &'static str, tool: &dyn Too
 fn dispatch(registry: &ToolRegistry, matches: &ArgMatches) -> Result<()> {
     match matches.subcommand() {
         Some(("list", sub)) => {
-            if sub.get_flag("json") {
+            if sub.get_flag("markdown") {
+                print!("{}", mcp::guide(registry));
+            } else if sub.get_flag("json") {
                 let json = serde_json::to_string_pretty(&registry.metadata_list())?;
                 println!("{json}");
             } else {
@@ -169,12 +180,14 @@ fn dispatch(registry: &ToolRegistry, matches: &ArgMatches) -> Result<()> {
             }
             Ok(())
         }
-        Some((sub_name, sub_matches)) => run_tool_command(registry, sub_name, sub_matches),
+        Some(("mcp", _)) => mcp::serve(registry),
+        Some((sub_name, sub_matches)) => run_tool_command(registry, sub_name, sub_matches, &mut io::stdout().lock(), &mut io::stderr().lock()),
         None => Err(anyhow!("no subcommand provided")),
     }
 }
 
-fn run_tool_command(registry: &ToolRegistry, sub_name: &str, matches: &ArgMatches) -> Result<()> {
+/// Runs one tool. Results go to `out`, and notes such as where files were written go to `log`.
+fn run_tool_command(registry: &ToolRegistry, sub_name: &str, matches: &ArgMatches, out: &mut dyn Write, log: &mut dyn Write) -> Result<()> {
     let (tool, alias) = registry
         .resolve(sub_name)
         .ok_or_else(|| anyhow!("unknown tool `{sub_name}`"))?;
@@ -197,13 +210,8 @@ fn run_tool_command(registry: &ToolRegistry, sub_name: &str, matches: &ArgMatche
         ) {
             continue;
         }
-        match field.kind {
-            FieldKind::Bool => {
-                if matches.get_flag(&field.name) {
-                    input.params.insert(field.name.clone(), "true".into());
-                }
-            }
-            _ => {
+        {
+            {
                 if let Some(val) = matches.get_one::<String>(&field.name) {
                     let is_explicit = matches.value_source(&field.name)
                         == Some(clap::parser::ValueSource::CommandLine);
@@ -322,7 +330,7 @@ fn run_tool_command(registry: &ToolRegistry, sub_name: &str, matches: &ArgMatche
     if matches.get_flag("meta") {
         for (k, v) in &output.metadata {
             if k != "lines_json" {
-                eprintln!("{k}: {v}");
+                writeln!(log, "{k}: {v}")?;
             }
         }
     }
@@ -344,16 +352,15 @@ fn run_tool_command(registry: &ToolRegistry, sub_name: &str, matches: &ArgMatche
             }
             None => out_path,
         };
-        write_file_outputs(&output.files, out_path.as_deref(), output.text.as_deref())?;
+        write_file_outputs(&output.files, out_path.as_deref(), output.text.as_deref(), log)?;
     } else if let Some(text) = output.text {
         if let Some(path) = out_path {
             fs::write(&path, text.as_bytes())
                 .with_context(|| format!("failed writing `{}`", path.display()))?;
         } else {
-            let mut stdout = io::stdout().lock();
-            stdout.write_all(text.as_bytes())?;
+            out.write_all(text.as_bytes())?;
             if !text.ends_with('\n') {
-                stdout.write_all(b"\n")?;
+                out.write_all(b"\n")?;
             }
         }
     }
@@ -365,6 +372,7 @@ fn write_file_outputs(
     files: &[FilePayload],
     out_path: Option<&Path>,
     summary: Option<&str>,
+    log: &mut dyn Write,
 ) -> Result<()> {
     // Names can come from an archive someone else made.
     for f in files {
@@ -387,9 +395,9 @@ fn write_file_outputs(
         fs::write(&dest, &f.bytes)
             .with_context(|| format!("failed writing `{}`", dest.display()))?;
         if let Some(msg) = summary {
-            eprintln!("{msg} -> {}", dest.display());
+            writeln!(log, "{msg} -> {}", dest.display())?;
         } else {
-            eprintln!("Wrote {} ({} bytes)", dest.display(), f.bytes.len());
+            writeln!(log, "Wrote {} ({} bytes)", dest.display(), f.bytes.len())?;
         }
     } else {
         let dir = out_path.unwrap_or_else(|| Path::new("."));
@@ -403,7 +411,7 @@ fn write_file_outputs(
                 .with_context(|| format!("failed writing `{}`", dest.display()))?;
         }
         if let Some(msg) = summary {
-            eprintln!("{msg} -> {}", dir.display());
+            writeln!(log, "{msg} -> {}", dir.display())?;
         }
     }
     Ok(())
@@ -471,9 +479,9 @@ mod tests {
         let file = |name: &str| FilePayload { name: name.into(), mime: String::new(), bytes: vec![1] };
         let dir = std::env::temp_dir().join(format!("fk-test-{}", std::process::id()));
         for name in ["../up", "/tmp/fk-absolute", ""] {
-            assert!(write_file_outputs(&[file(name), file("ok")], Some(&dir), None).is_err());
+            assert!(write_file_outputs(&[file(name), file("ok")], Some(&dir), None, &mut io::sink()).is_err());
         }
-        write_file_outputs(&[file("a/b.txt"), file("c.txt")], Some(&dir), None).unwrap();
+        write_file_outputs(&[file("a/b.txt"), file("c.txt")], Some(&dir), None, &mut io::sink()).unwrap();
         assert!(dir.join("a/b.txt").is_file() && dir.join("c.txt").is_file());
         fs::remove_dir_all(&dir).unwrap();
     }

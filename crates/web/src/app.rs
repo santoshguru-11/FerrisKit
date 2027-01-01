@@ -5,7 +5,8 @@ use crate::components::settings::SettingsView;
 use crate::components::sidebar::{category_badge_classes, Sidebar};
 use crate::components::tool_view::ToolWorkspace;
 use crate::runtime::read_web_files;
-use crate::state::{AppRoute, AppState};
+use crate::components::agents::AgentsView;
+use crate::state::{show_in_address, AppRoute, AppState};
 use leptos::prelude::*;
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::JsCast;
@@ -16,6 +17,8 @@ pub fn App() -> impl IntoView {
     let state = AppState::new();
     let all_tools = registry().metadata_list();
     let header_tools = all_tools.clone();
+
+    Effect::new(move |_| show_in_address(state.route.get() == AppRoute::Agents));
 
     // Global Ctrl+V / Cmd+V paste-to-route on the Dashboard when not typing in an input/textarea.
     Effect::new(move |_| {
@@ -137,6 +140,7 @@ pub fn App() -> impl IntoView {
                             }.into_any(),
                             AppRoute::Favorites => view! { <span class="font-semibold text-sm">"Favorites"</span> }.into_any(),
                             AppRoute::Recent => view! { <span class="font-semibold text-sm">"Recent Tools"</span> }.into_any(),
+                            AppRoute::Agents => view! { <span class="font-semibold text-sm">"For AI agents"</span> }.into_any(),
                             AppRoute::Settings => view! { <span class="font-semibold text-sm">"Settings"</span> }.into_any(),
                             AppRoute::Tool(id) => {
                                 if let Some(meta) = header_tools.iter().find(|t| t.id == id).cloned() {
@@ -185,7 +189,21 @@ pub fn App() -> impl IntoView {
                     </div>
 
                     <div class="flex items-center gap-2 shrink-0">
-                        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/25">
+                        <div role="group" aria-label="Who is this page for?" class="inline-flex p-0.5 rounded-lg bg-white dark:bg-[#1E1D1A] border border-stone-200 dark:border-stone-700 text-xs">
+                            {[("Human", false), ("AI", true)].map(|(label, agents)| {
+                                let active = move || (state.route.get() == AppRoute::Agents) == agents;
+                                view! {
+                                    <button
+                                        aria-pressed=move || active().to_string()
+                                        class=move || if active() { "px-2.5 py-0.5 rounded-md font-semibold bg-orange-600 text-white" } else { "px-2.5 py-0.5 rounded-md font-medium text-stone-600 dark:text-stone-400" }
+                                        on:click=move |_| if !active() { if agents { state.open_agents() } else { state.open_home() } }
+                                    >
+                                        {label}
+                                    </button>
+                                }
+                            })}
+                        </div>
+                        <span class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/25">
                             <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
                             {if state.is_tauri { "Local · Native" } else { "Local · WASM" }}
                         </span>
@@ -226,6 +244,7 @@ pub fn App() -> impl IntoView {
                                 state=state
                             />
                         }.into_any(),
+                        AppRoute::Agents => view! { <AgentsView state=state /> }.into_any(),
                         AppRoute::Settings => view! { <SettingsView state=state /> }.into_any(),
                         AppRoute::Tool(id) => view! { <ToolWorkspace tool_id=id state=state /> }.into_any(),
                     }}
