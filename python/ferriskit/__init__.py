@@ -11,6 +11,7 @@ import os
 import subprocess
 import sysconfig
 from dataclasses import dataclass
+from importlib.metadata import PackageNotFoundError, files as installed_files
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Union
 
@@ -85,11 +86,15 @@ def _fk(command: str, request: Optional[Dict[str, Any]], *args: str) -> str:
 def _program() -> str:
     """The `fk` that was installed together with this package."""
     name = "fk" + (sysconfig.get_config_var("EXE") or "")
-    user = "nt_user" if os.name == "nt" else "osx_framework_user" if sysconfig.get_config_var("PYTHONFRAMEWORK") else "posix_user"
+    # The install record is right wherever the package lives, even when Python runs from another folder (`uv run --with`).
+    try:
+        recorded = [Path(str(f.locate())).parent for f in installed_files("ferriskit") or () if f.name == name]
+    except PackageNotFoundError:
+        recorded = []
     folders = [
-        sysconfig.get_path("scripts"),
-        sysconfig.get_path("scripts", user),
+        *recorded,
         Path(__file__).parent.parent / "bin",  # pip install --target
+        sysconfig.get_path("scripts"),
     ]
     for folder in folders:
         program = Path(folder, name)
