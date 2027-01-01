@@ -113,7 +113,8 @@ jobs:
         shell: bash
         run: |
           python3 -m venv venv
-          PY=$(ls venv/bin/python venv/Scripts/python.exe 2>/dev/null | head -n 1)
+          PY=venv/bin/python
+          [ -x "$PY" ] || PY=venv/Scripts/python.exe
           "$PY" -m pip install --no-index --find-links wheels ferriskit
           "$PY" python/test_ferriskit.py
       - uses: actions/upload-artifact@v4
