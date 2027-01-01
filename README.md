@@ -2,9 +2,28 @@
 
 <!-- The MCP Registry checks this line on PyPI. mcp-name: io.github.santoshguru-11/ferriskit -->
 
-A local-first, offline-capable all-in-one developer and media utility suite written in pure Rust. One shared `ferriskit` crate (in `crates/core`) powers the **Web (WASM)** UI, **Desktop (Tauri v2)** app, and **`fk` CLI** across **12 categories and 254 tools**.
+**Merge PDFs, shrink photos, convert data and 250 other everyday jobs, without uploading your files anywhere.**
 
-Live Web App: https://santoshguru-11.github.io/FerrisKit/
+FerrisKit is 254 free tools that run on your own computer. The tools send nothing to a server, and after installing, or opening the web app once, they work without internet.
+
+| You want to | Start here |
+|---|---|
+| Use it in the browser | **[Open the web app](https://santoshguru-11.github.io/FerrisKit/)**. Nothing to install, no account |
+| Use it in a terminal or Python | `pip install ferriskit` |
+| Let an AI agent use it | [`uvx ferriskit mcp`](#for-ai-agents) |
+| Build it into your program | [Rust](#rust), [Node.js](#nodejs), [Go](#go), [C and C++](#c-and-c) |
+
+## For AI agents
+
+`ferriskit mcp` is an MCP server, so agents such as Claude Code can find and run every tool on your computer. It needs [uv](https://docs.astral.sh/uv/):
+
+```bash
+claude mcp add ferriskit -- uvx ferriskit mcp
+```
+
+Then ask in plain words, such as "merge these PDFs and add page numbers" or "make this photo a JPEG under 200 KB". Other apps can find it in the [MCP Registry](https://registry.modelcontextprotocol.io) as `io.github.santoshguru-11/ferriskit`, and agents can read [llms.txt](https://santoshguru-11.github.io/FerrisKit/llms.txt).
+
+The files stay on your computer, but the agent sees the text a tool returns, as with anything it reads.
 
 ## Python and terminal
 
@@ -47,7 +66,7 @@ run("json-to-yaml", { text: '{"a": 1}' }).text;
 const merged = run("pdf-merge", { files: ["a.pdf", "b.pdf"] }).files[0].bytes;
 ```
 
-See [npm/README.md](npm/README.md) for more.
+See [npm/README.md](https://github.com/santoshguru-11/FerrisKit/blob/main/npm/README.md) for more.
 
 ## Go
 
@@ -59,7 +78,7 @@ go get github.com/santoshguru-11/FerrisKit/go@latest
 yaml, err := ferriskit.Run("json-to-yaml", ferriskit.Input{Text: `{"a": 1}`})
 ```
 
-See [go/README.md](go/README.md) for more.
+See [go/README.md](https://github.com/santoshguru-11/FerrisKit/blob/main/go/README.md) for more.
 
 ## C and C++
 
@@ -75,23 +94,9 @@ target_link_libraries(my_app PRIVATE ferriskit::ferriskit)
 auto yaml = ferriskit::run("json-to-yaml", {R"({"a": 1})"}).text;
 ```
 
-See [cpp/README.md](cpp/README.md) for more.
+See [cpp/README.md](https://github.com/santoshguru-11/FerrisKit/blob/main/cpp/README.md) for more.
 
-## For AI agents
-
-`fk mcp` is an MCP server, so agents such as Claude Code can run every tool on your computer, with no uploads. It needs [uv](https://docs.astral.sh/uv/):
-
-```bash
-claude mcp add ferriskit -- uvx --from ferriskit fk mcp
-```
-
-Agents can read how to use it at [llms.txt](https://santoshguru-11.github.io/FerrisKit/llms.txt). After adding or changing a tool, refresh that file:
-
-```bash
-cargo run -p ferriskit-cli -- list --markdown > crates/web/static/llms.txt
-```
-
-## All 12 Tool Categories (254 Pure-Rust Tools)
+## All 254 tools
 
 1. **Data & Spreadsheets (28):** `data-convert` (`json-to-yaml`, `yaml-to-json`, `json-to-toml`, `toml-to-json`, `yaml-to-toml`, `toml-to-yaml`, `json-format`), `csv-json` (`csv-to-json`, `json-to-csv`, `csv-to-tsv`), `json-query` (`jsonpath`, `json-flatten`, `json-unflatten`), `json-diff`, `json-schema`, `config-diff` (`yaml-diff`, `toml-diff`), `xml-format`, `base64` (`base64-encode`, `base64-decode`), `url-encode` (`url-decode`, `url-parse`), `csv-clean` (`csv-dedupe`), `csv-sort` (`csv-filter`), `csv-split`, `csv-join`, `csv-transpose`, `csv-pivot` (`csv-group-by`), `csv-diff`, `csv-validate`, `csv-to-sql` (`json-to-sql`), `xml-json` (`xml-to-json`, `json-to-xml`), `ndjson` (`jsonl-to-json`, `json-to-jsonl`), `json5-to-json` (`jsonc-to-json`), `json-schema-gen`, `mock-data`, `xlsx-to-csv`, `csv-columns` (`csv-split-column`, `csv-merge-columns`, `csv-fill`), `csv-stats` (`csv-analyze`), `csv-format` (`csv-align`), `csv-chart` (`csv-line-chart`)
 2. **Developer (32):** `regex-test`, `cron-explain`, `sql-format`, `graphql-format`, `html-entities`, `code-minify`, `chmod-calc`, `cidr-calc`, `ipv6-calc`, `semver-check`, `http-snippet`, `http-headers`, `json-to-typescript` (`json-to-ts`), `curl-convert` (`curl-to-python`, `curl-to-fetch`), `base-codec` (`base32-encode`, `base32-decode`, `base58-encode`, `base58-decode`, `text-to-hex`, `hex-to-text`, `text-to-binary`, `binary-to-text`), `string-escape` (`string-unescape`), `unicode-inspect`, `gitignore-gen`, `cidr-split` (`ip-range-to-cidr`), `user-agent`, `docker-to-compose`, `code-format` (`css-format`, `html-format`), `regex-split`, `regex-library`, `github-url`, `ip-convert`, `query-string`, `commit-message`, `branch-name`, `git-commands`, `http-header-info`, `ascii-table`
@@ -106,7 +111,15 @@ cargo run -p ferriskit-cli -- list --markdown > crates/web/static/llms.txt
 11. **Social & Marketing (12):** `qr-code` (`wifi-qr`, `vcard-qr`), `utm-builder`, `meta-tags`, `fancy-text` (`fancy-to-plain`), `char-counter`, `hashtag-format`, `thread-split`, `robots-txt`, `sitemap-xml`, `schema-markup`, `serp-preview`, `caption-format` (`line-breaks`)
 12. **Audio & Media (2):** `wav-synth`, `wav-inspect`
 
-## Quick Start
+## Development
+
+Everything is written in Rust. The tools are in `crates/core`, and the web app, the `fk` command and every package use them from there. `src-tauri` holds a desktop app that is not released yet.
+
+After adding or changing a tool, refresh the guide for AI agents:
+
+```bash
+cargo run -p ferriskit-cli -- list --markdown > crates/web/static/llms.txt
+```
 
 ```bash
 cargo check --workspace
