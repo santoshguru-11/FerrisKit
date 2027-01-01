@@ -2,7 +2,7 @@ mod mcp;
 
 use anyhow::{anyhow, bail, Context, Result};
 use clap::{Arg, ArgAction, ArgMatches, Command};
-use ferriskit_core::{FieldKind, FieldSpec, FilePayload, Tool, ToolInput, ToolRegistry, ToolSchema};
+use ferriskit_core::{FieldKind, FieldSpec, FilePayload, Tool, ToolInput, ToolOutput, ToolRegistry, ToolSchema};
 use std::fs;
 use std::io::{self, IsTerminal, Read, Write};
 use std::path::{Path, PathBuf};
@@ -37,7 +37,8 @@ fn build_cli(registry: &ToolRegistry) -> Command {
                         .help("Output the guide for AI agents that the website serves as llms.txt"),
                 ),
         )
-        .subcommand(Command::new("mcp").about("Let AI agents use every tool, as an MCP server on stdin and stdout"));
+        .subcommand(Command::new("mcp").about("Let AI agents use every tool, as an MCP server on stdin and stdout"))
+        .subcommand(Command::new("run-json").hide(true).about("Run one tool from a JSON request on stdin. Used by the Python package"));
 
     for tool in registry.all() {
         let meta = tool.metadata();
@@ -181,13 +182,15 @@ fn dispatch(registry: &ToolRegistry, matches: &ArgMatches) -> Result<()> {
             Ok(())
         }
         Some(("mcp", _)) => mcp::serve(registry),
-        Some((sub_name, sub_matches)) => run_tool_command(registry, sub_name, sub_matches, &mut io::stdout().lock(), &mut io::stderr().lock()),
+        Some(("run-json", _)) => mcp::run_json(registry),
+        Some((sub_name, sub_matches)) => run_tool_command(registry, sub_name, sub_matches, &mut io::stdout().lock(), &mut io::stderr().lock()).map(|_| ()),
         None => Err(anyhow!("no subcommand provided")),
     }
 }
 
 /// Runs one tool. Results go to `out`, and notes such as where files were written go to `log`.
-fn run_tool_command(registry: &ToolRegistry, sub_name: &str, matches: &ArgMatches, out: &mut dyn Write, log: &mut dyn Write) -> Result<()> {
+/// Also returns the result, and the files it wrote.
+fn run_tool_command(registry: &ToolRegistry, sub_name: &str, matches: &ArgMatches, out: &mut dyn Write, log: &mut dyn Write) -> Result<(ToolOutput, Vec<PathBuf>)> {
     let (tool, alias) = registry
         .resolve(sub_name)
         .ok_or_else(|| anyhow!("unknown tool `{sub_name}`"))?;
@@ -336,6 +339,7 @@ fn run_tool_command(registry: &ToolRegistry, sub_name: &str, matches: &ArgMatche
     }
 
     let out_path = matches.get_one::<String>("output").map(PathBuf::from);
+    let mut written = Vec::new();
     if !output.files.is_empty() {
         // Archives unpack into a folder of their own, so they never replace files that are already there.
         let out_path = match output.metadata.get("folder") {
@@ -352,11 +356,12 @@ fn run_tool_command(registry: &ToolRegistry, sub_name: &str, matches: &ArgMatche
             }
             None => out_path,
         };
-        write_file_outputs(&output.files, out_path.as_deref(), output.text.as_deref(), log)?;
-    } else if let Some(text) = output.text {
+        written = write_file_outputs(&output.files, out_path.as_deref(), output.text.as_deref(), log)?;
+    } else if let Some(text) = &output.text {
         if let Some(path) = out_path {
             fs::write(&path, text.as_bytes())
                 .with_context(|| format!("failed writing `{}`", path.display()))?;
+            written.push(path);
         } else {
             out.write_all(text.as_bytes())?;
             if !text.ends_with('\n') {
@@ -365,7 +370,7 @@ fn run_tool_command(registry: &ToolRegistry, sub_name: &str, matches: &ArgMatche
         }
     }
 
-    Ok(())
+    Ok((output, written))
 }
 
 fn write_file_outputs(
@@ -373,7 +378,8 @@ fn write_file_outputs(
     out_path: Option<&Path>,
     summary: Option<&str>,
     log: &mut dyn Write,
-) -> Result<()> {
+) -> Result<Vec<PathBuf>> {
+    let mut written = Vec::new();
     // Names can come from an archive someone else made.
     for f in files {
         if f.name.is_empty() || !Path::new(&f.name).components().all(|c| matches!(c, std::path::Component::Normal(_))) {
@@ -399,6 +405,7 @@ fn write_file_outputs(
         } else {
             writeln!(log, "Wrote {} ({} bytes)", dest.display(), f.bytes.len())?;
         }
+        written.push(dest);
     } else {
         let dir = out_path.unwrap_or_else(|| Path::new("."));
         fs::create_dir_all(dir)?;
@@ -409,12 +416,13 @@ fn write_file_outputs(
             }
             fs::write(&dest, &f.bytes)
                 .with_context(|| format!("failed writing `{}`", dest.display()))?;
+            written.push(dest);
         }
         if let Some(msg) = summary {
             writeln!(log, "{msg} -> {}", dir.display())?;
         }
     }
-    Ok(())
+    Ok(written)
 }
 
 fn guess_mime(path: &Path) -> &'static str {

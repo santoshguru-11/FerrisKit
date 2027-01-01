@@ -2,7 +2,7 @@
 //! Three general tools instead of 254, because an agent pays to read every tool it is offered.
 use crate::{build_tool_subcommand, run_tool_command};
 use anyhow::{anyhow, bail, Result};
-use ferriskit_core::{FieldKind, ToolCategory, ToolRegistry};
+use ferriskit_core::{FieldKind, ToolCategory, ToolOutput, ToolRegistry};
 use serde_json::{json, Value};
 use std::fmt::Write as _;
 use std::fs;
@@ -156,7 +156,43 @@ fn help(registry: &ToolRegistry, args: &Value) -> Result<String> {
     Ok(out)
 }
 
+/// What a tool made.
+struct Done {
+    output: ToolOutput,
+    /// What a person would see in the terminal.
+    shown: String,
+    log: String,
+    files: Vec<PathBuf>,
+}
+
+/// Runs one request from stdin and prints the result, for the Python package.
+pub fn run_json(registry: &ToolRegistry) -> Result<()> {
+    let request: Value = serde_json::from_reader(io::stdin().lock())?;
+    let reply = match perform(registry, &request) {
+        Ok(done) => json!({ "text": done.output.text, "files": done.files, "info": done.output.metadata }),
+        Err(e) => json!({ "error": format!("{e:#}") }),
+    };
+    println!("{reply}");
+    Ok(())
+}
+
 fn run(registry: &ToolRegistry, args: &Value) -> Result<String> {
+    let mut done = perform(registry, args)?;
+    let mut reply: String = done.shown.chars().take(MAX_TEXT).collect();
+    if reply.len() < done.shown.len() {
+        let whole = new_folder()?.join("output.txt");
+        fs::write(&whole, &done.shown)?;
+        done.files.push(whole);
+        reply.push_str("\n[Cut short. The whole text is in output.txt below]\n");
+    }
+    reply.push_str(&done.log);
+    for file in done.files {
+        writeln!(reply, "File: {}", file.display())?;
+    }
+    Ok(reply)
+}
+
+fn perform(registry: &ToolRegistry, args: &Value) -> Result<Done> {
     let name = args["tool"].as_str().unwrap_or_default();
     let (tool, alias) = registry.resolve(name).ok_or_else(|| anyhow!("unknown tool `{name}`. Use find_tools"))?;
     let id = alias.map_or(tool.metadata().id, |a| a.id);
@@ -205,23 +241,11 @@ fn run(registry: &ToolRegistry, args: &Value) -> Result<String> {
     let done = catch_unwind(AssertUnwindSafe(|| run_tool_command(registry, id, &matches, &mut text, &mut log)));
     std::env::set_current_dir(before.as_deref().unwrap_or(Path::new("/")))?;
 
-    let result = done.unwrap_or_else(|_| Err(anyhow!("the tool crashed on that input"))).and_then(|()| {
-        let text = String::from_utf8_lossy(&text);
-        let mut reply: String = text.chars().take(MAX_TEXT).collect();
-        if reply.len() < text.len() {
-            fs::write(temp.join("output.txt"), text.as_bytes())?;
-            reply.push_str("\n[Cut short. The whole text is in output.txt below]\n");
-        }
-        reply.push_str(&String::from_utf8_lossy(&log));
-        let mut made = Vec::new();
-        list_files(&temp, &mut made)?;
-        for file in made {
-            writeln!(reply, "File: {}", file.display())?;
-        }
-        if let Some(path) = output {
-            writeln!(reply, "Saved to: {}", path.display())?;
-        }
-        Ok(reply)
+    let result = done.unwrap_or_else(|_| Err(anyhow!("the tool crashed on that input"))).map(|(output, files)| Done {
+        output,
+        shown: String::from_utf8_lossy(&text).into_owned(),
+        log: String::from_utf8_lossy(&log).into_owned(),
+        files: files.into_iter().map(|f| temp.join(f)).collect(),
     });
     // Only goes when empty, so results stay.
     let _ = fs::remove_dir(&temp);
@@ -239,19 +263,6 @@ fn new_folder() -> Result<PathBuf> {
         }
     }
     unreachable!()
-}
-
-fn list_files(dir: &Path, found: &mut Vec<PathBuf>) -> Result<()> {
-    for entry in fs::read_dir(dir)? {
-        let path = entry?.path();
-        if path.is_dir() {
-            list_files(&path, found)?;
-        } else {
-            found.push(path);
-        }
-    }
-    found.sort();
-    Ok(())
 }
 
 /// The website's `llms.txt`.
@@ -305,6 +316,17 @@ mod tests {
         assert!(failed && text.contains("already exists"), "{text}");
         assert_eq!(fs::read_to_string(&source).unwrap(), "hello");
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// The Python package gives these words their own meaning.
+    #[test]
+    fn no_option_uses_a_reserved_name() {
+        for tool in ToolRegistry::new().all() {
+            for field in tool.schema().inputs {
+                assert!(!["tool", "output", "output_path", "overwrite", "input", "meta"].contains(&field.name.as_str()), "{}: {}", tool.metadata().id, field.name);
+                assert!(!field.name.ends_with('_'));
+            }
+        }
     }
 
     #[test]
