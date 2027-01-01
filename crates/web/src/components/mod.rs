@@ -1,3 +1,4 @@
+pub mod agents;
 pub mod command_palette;
 pub mod dashboard;
 pub mod generic_tool;

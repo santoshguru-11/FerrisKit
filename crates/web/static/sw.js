@@ -41,7 +41,8 @@ self.addEventListener("fetch", (event) => {
   // Network-first for HTML navigations so new deployments update immediately; cache fallback when offline.
   if (event.request.mode === "navigate") {
     event.respondWith(
-      fetch(event.request)
+      // Asks the server even when the browser kept a copy, which can be up to ten minutes old.
+      fetch(event.request.url, { cache: "no-cache" })
         .then((resp) => {
           if (resp.ok) {
             const copy = resp.clone();

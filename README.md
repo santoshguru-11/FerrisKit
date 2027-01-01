@@ -4,6 +4,20 @@ A local-first, offline-capable all-in-one developer and media utility suite writ
 
 Live Web App: https://santoshguru-11.github.io/FerrisKit/
 
+## For AI agents
+
+`fk mcp` is an MCP server, so agents such as Claude Code can run every tool on your computer, with no uploads. It needs [uv](https://docs.astral.sh/uv/) and [Rust](https://rustup.rs), and the first start takes a few minutes to build:
+
+```bash
+claude mcp add ferriskit -- uvx --from git+https://github.com/santoshguru-11/FerrisKit fk mcp
+```
+
+Agents can read how to use it at [llms.txt](https://santoshguru-11.github.io/FerrisKit/llms.txt). After adding or changing a tool, refresh that file:
+
+```bash
+cargo run -p ferriskit-cli -- list --markdown > crates/web/static/llms.txt
+```
+
 ## All 12 Tool Categories (254 Pure-Rust Tools)
 
 1. **Data & Spreadsheets (28):** `data-convert` (`json-to-yaml`, `yaml-to-json`, `json-to-toml`, `toml-to-json`, `yaml-to-toml`, `toml-to-yaml`, `json-format`), `csv-json` (`csv-to-json`, `json-to-csv`, `csv-to-tsv`), `json-query` (`jsonpath`, `json-flatten`, `json-unflatten`), `json-diff`, `json-schema`, `config-diff` (`yaml-diff`, `toml-diff`), `xml-format`, `base64` (`base64-encode`, `base64-decode`), `url-encode` (`url-decode`, `url-parse`), `csv-clean` (`csv-dedupe`), `csv-sort` (`csv-filter`), `csv-split`, `csv-join`, `csv-transpose`, `csv-pivot` (`csv-group-by`), `csv-diff`, `csv-validate`, `csv-to-sql` (`json-to-sql`), `xml-json` (`xml-to-json`, `json-to-xml`), `ndjson` (`jsonl-to-json`, `json-to-jsonl`), `json5-to-json` (`jsonc-to-json`), `json-schema-gen`, `mock-data`, `xlsx-to-csv`, `csv-columns` (`csv-split-column`, `csv-merge-columns`, `csv-fill`), `csv-stats` (`csv-analyze`), `csv-format` (`csv-align`), `csv-chart` (`csv-line-chart`)

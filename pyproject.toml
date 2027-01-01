@@ -1,0 +1,23 @@
+# Packs the `fk` command for Python users and AI agents: `uvx --from ferriskit fk mcp`.
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[project]
+name = "ferriskit"
+description = "254 offline tools for PDFs, images, data, text and more, for the terminal and for AI agents over MCP"
+readme = "README.md"
+license = "MIT"
+license-files = ["THIRD_PARTY_NOTICES.md"]
+requires-python = ">=3.8"
+keywords = ["mcp", "ai-agents", "pdf", "image", "offline", "cli"]
+dynamic = ["version"]
+
+[project.urls]
+Homepage = "https://santoshguru-11.github.io/FerrisKit/"
+Source = "https://github.com/santoshguru-11/FerrisKit"
+
+[tool.maturin]
+bindings = "bin"
+manifest-path = "crates/cli/Cargo.toml"
+strip = true
