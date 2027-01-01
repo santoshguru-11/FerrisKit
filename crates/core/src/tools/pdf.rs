@@ -2,6 +2,7 @@ use crate::tool::{
     FieldKind, FieldSpec, FilePayload, Tool, ToolCategory, ToolError, ToolInput, ToolMetadata,
     ToolOutput, ToolSchema,
 };
+use crate::tools::pdf_util::{localise_pages, INHERITABLE};
 use lopdf::{Bookmark, Document, Object, ObjectId};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -212,6 +213,7 @@ impl Tool for PdfRotateTool {
             return Err(ToolError::InvalidInput("angle must be 90, 180, or 270".into()));
         }
         let mut doc = crate::tools::pdf_util::load(file)?;
+        localise_pages(&mut doc)?;
         let page_map = doc.get_pages();
         let total = page_map.len() as u32;
         if total == 0 {
@@ -309,12 +311,14 @@ impl Tool for PdfReorderTool {
 
 pub fn merge_pdf_documents(documents: Vec<Document>) -> Result<Vec<u8>, ToolError> {
     let mut max_id = 1u32;
-    let mut documents_pages: BTreeMap<ObjectId, Object> = BTreeMap::new();
+    // In page order, which need not match object id order.
+    let mut documents_pages: Vec<(ObjectId, Object)> = Vec::new();
     let mut documents_objects: BTreeMap<ObjectId, Object> = BTreeMap::new();
     let mut document = Document::with_version("1.5");
 
     for mut doc in documents {
         let mut first = false;
+        localise_pages(&mut doc)?;
         doc.renumber_objects_with(max_id);
         max_id = doc.max_id + 1;
 
@@ -368,8 +372,12 @@ pub fn merge_pdf_documents(documents: Vec<Document>) -> Result<Vec<u8>, ToolErro
     }
     if let Ok(dictionary) = pages_obj.as_dict() {
         let mut dictionary = dictionary.clone();
+        // Pages carry their own copies now; one file's shared settings must not reach another's pages.
+        for key in INHERITABLE {
+            dictionary.remove(key);
+        }
         dictionary.set("Count", documents_pages.len() as u32);
-        dictionary.set("Kids", documents_pages.keys().map(|id| Object::Reference(*id)).collect::<Vec<_>>());
+        dictionary.set("Kids", documents_pages.iter().map(|(id, _)| Object::Reference(*id)).collect::<Vec<_>>());
         document.objects.insert(pages_id, Object::Dictionary(dictionary));
     }
     if let Ok(dictionary) = catalog_obj.as_dict() {
@@ -500,5 +508,55 @@ mod tests {
 
         let split = PdfSplitTool.execute(ToolInput::default().with_file(merged.files[0].clone()).with_param("pages", "1,3,5")).unwrap();
         assert_eq!(split.metadata.get("selected_pages").map(String::as_str), Some("3"));
+    }
+
+    use crate::tools::pdf_util::{self, testing};
+
+    /// Edits the page tree root, where attributes shared by every page live.
+    fn with_root(file: FilePayload, edit: impl Fn(&mut lopdf::Dictionary)) -> FilePayload {
+        let mut doc = pdf_util::load(&file).unwrap();
+        let root = doc.catalog().unwrap().get(b"Pages").unwrap().as_reference().unwrap();
+        edit(doc.get_dictionary_mut(root).unwrap());
+        testing::to_file(doc)
+    }
+
+    fn rotations(file: &FilePayload) -> Vec<i64> {
+        let mut doc = pdf_util::load(file).unwrap();
+        pdf_util::localise_pages(&mut doc).unwrap().into_iter().map(|p| pdf_util::page_rotation(&doc, p)).collect()
+    }
+
+    #[test]
+    fn merge_and_reorder_keep_inherited_attributes() {
+        let small = with_root(testing::sample(2), |d| {
+            d.set("MediaBox", vec![0.into(), 0.into(), 300.into(), 200.into()]);
+            d.set("Rotate", 90);
+        });
+        for files in [vec![small.clone(), testing::sample(1)], vec![testing::sample(1), small.clone()]] {
+            let small_first = files[0].bytes == small.bytes;
+            let out = testing::run(&PdfMergeTool, files, &[]).unwrap().files.remove(0);
+            let (texts, turns) = if small_first { (["Page 1", "Page 2", "Page 1"], [90, 90, 0]) } else { (["Page 1", "Page 1", "Page 2"], [0, 90, 90]) };
+            assert_eq!(testing::page_texts(&out), texts);
+            assert_eq!(rotations(&out), turns);
+        }
+        let out = testing::run(&PdfReorderTool, vec![small], &[("order", "2,1,2")]).unwrap().files.remove(0);
+        assert_eq!(testing::page_texts(&out), ["Page 2", "Page 1", "Page 2"]);
+        let mut doc = pdf_util::load(&out).unwrap();
+        for page in pdf_util::localise_pages(&mut doc).unwrap() {
+            assert_eq!(pdf_util::page_box(&doc, page).width(), 300.0);
+        }
+    }
+
+    #[test]
+    fn merge_follows_page_order_not_object_order() {
+        let swapped = with_root(testing::sample(3), |d| d.get_mut(b"Kids").unwrap().as_array_mut().unwrap().reverse());
+        let out = testing::run(&PdfMergeTool, vec![swapped, testing::sample(1)], &[]).unwrap().files.remove(0);
+        assert_eq!(testing::page_texts(&out), ["Page 3", "Page 2", "Page 1", "Page 1"]);
+    }
+
+    #[test]
+    fn rotate_adds_to_inherited_rotation() {
+        let turned = with_root(testing::sample(2), |d| d.set("Rotate", 90));
+        let out = testing::run(&PdfRotateTool, vec![turned], &[("angle", "90"), ("pages", "1")]).unwrap().files.remove(0);
+        assert_eq!(rotations(&out), [180, 90]);
     }
 }

@@ -3,6 +3,7 @@ use crate::tool::{
     ToolOutput, ToolSchema,
 };
 use crate::tools::pdf::parse_page_ranges;
+use crate::tools::pdf_util::{add_resource, draw_over, load, localise_pages};
 use image::codecs::jpeg::JpegEncoder;
 use image::GenericImageView;
 use lopdf::{dictionary, Document, Object, Stream};
@@ -174,7 +175,8 @@ impl Tool for PdfWatermarkTool {
         let gray = input.param_f64("gray", 0.78)?.clamp(0.0, 0.95);
         let pages_spec = input.param("pages").unwrap_or("all");
 
-        let mut doc = crate::tools::pdf_util::load(file)?;
+        let mut doc = load(file)?;
+        localise_pages(&mut doc)?;
         let page_map = doc.get_pages();
         let total = page_map.len() as u32;
         if total == 0 {
@@ -203,31 +205,12 @@ impl Tool for PdfWatermarkTool {
             let cx = (pw / 2.0) - (approx_w / 2.0) * cos;
             let cy = (ph / 2.0) - (approx_w / 2.0) * sin;
 
-            let wm_stream_bytes = format!(
-                "\nq\n{gray:.2} g\nBT\n/F_FKWM {font_size:.1} Tf\n{cos:.4} {sin:.4} {:.4} {cos:.4} {cx:.2} {cy:.2} Tm\n({escaped}) Tj\nET\nQ\n",
-                -sin
-            )
-            .into_bytes();
-            let wm_stream_id = doc.add_object(Stream::new(dictionary! {}, wm_stream_bytes));
-
-            // Attach `/F_FKWM` to page `/Resources /Font` dictionary.
-            ensure_page_font(&mut doc, page_id, font_id);
-
-            // Append watermark stream to page `/Contents`.
-            if let Ok(Object::Dictionary(ref mut page_dict)) = doc.get_object_mut(page_id) {
-                match page_dict.get(b"Contents").cloned() {
-                    Ok(Object::Reference(existing_id)) => {
-                        page_dict.set("Contents", Object::Array(vec![Object::Reference(existing_id), Object::Reference(wm_stream_id)]));
-                    }
-                    Ok(Object::Array(mut arr)) => {
-                        arr.push(Object::Reference(wm_stream_id));
-                        page_dict.set("Contents", Object::Array(arr));
-                    }
-                    _ => {
-                        page_dict.set("Contents", Object::Reference(wm_stream_id));
-                    }
-                }
-            }
+            let font = add_resource(&mut doc, page_id, "Font", font_id)?;
+            draw_over(
+                &mut doc,
+                page_id,
+                format!("{gray:.2} g\nBT\n/{font} {font_size:.1} Tf\n{cos:.4} {sin:.4} {:.4} {cos:.4} {cx:.2} {cy:.2} Tm\n({escaped}) Tj\nET", -sin),
+            )?;
         }
 
         let mut out_bytes = Vec::new();
@@ -259,41 +242,6 @@ fn page_mediabox_size(doc: &Document, page_id: lopdf::ObjectId) -> Option<(f64, 
     let x1 = to_f(&arr[2])?;
     let y1 = to_f(&arr[3])?;
     Some(((x1 - x0).abs(), (y1 - y0).abs()))
-}
-
-fn ensure_page_font(doc: &mut Document, page_id: lopdf::ObjectId, font_id: lopdf::ObjectId) {
-    let existing_res = doc
-        .get_object(page_id)
-        .ok()
-        .and_then(|o| o.as_dict().ok())
-        .and_then(|d| d.get(b"Resources").ok().cloned());
-
-    match existing_res {
-        Some(Object::Reference(res_id)) => {
-            if let Ok(Object::Dictionary(ref mut res_dict)) = doc.get_object_mut(res_id) {
-                insert_font_into_res_dict(res_dict, font_id);
-            }
-        }
-        Some(Object::Dictionary(mut res_dict)) => {
-            insert_font_into_res_dict(&mut res_dict, font_id);
-            if let Ok(Object::Dictionary(ref mut page_dict)) = doc.get_object_mut(page_id) {
-                page_dict.set("Resources", Object::Dictionary(res_dict));
-            }
-        }
-        _ => {
-            if let Ok(Object::Dictionary(ref mut page_dict)) = doc.get_object_mut(page_id) {
-                page_dict.set("Resources", dictionary! { "Font" => dictionary! { "F_FKWM" => font_id } });
-            }
-        }
-    }
-}
-
-fn insert_font_into_res_dict(res_dict: &mut lopdf::Dictionary, font_id: lopdf::ObjectId) {
-    if let Ok(Object::Dictionary(ref mut font_dict)) = res_dict.get_mut(b"Font") {
-        font_dict.set("F_FKWM", font_id);
-    } else {
-        res_dict.set("Font", dictionary! { "F_FKWM" => font_id });
-    }
 }
 
 fn escape_pdf_text(s: &str) -> String {
@@ -334,5 +282,28 @@ mod tests {
         assert_eq!(wm_out.metadata.get("watermarked_pages").map(String::as_str), Some("2"));
         let wm_doc = Document::load_mem(&wm_out.files[0].bytes).unwrap();
         assert_eq!(wm_doc.get_pages().len(), 2);
+    }
+
+    #[test]
+    fn watermark_keeps_original_text() {
+        use crate::tools::pdf_util::{self, testing};
+        let inherited = testing::sample(2);
+        // Same page, but with its fonts and contents behind shared references.
+        let mut doc = pdf_util::load(&inherited).unwrap();
+        for page in pdf_util::localise_pages(&mut doc).unwrap() {
+            let dict = doc.get_dictionary(page).unwrap().clone();
+            let fonts = dict.get(b"Resources").unwrap().as_dict().unwrap().get(b"Font").unwrap().clone();
+            let fonts = doc.add_object(fonts);
+            let contents = doc.add_object(vec![dict.get(b"Contents").unwrap().clone()]);
+            let dict = doc.get_dictionary_mut(page).unwrap();
+            dict.set("Resources", dictionary! { "Font" => fonts });
+            dict.set("Contents", contents);
+        }
+        for file in [inherited, testing::to_file(doc)] {
+            let out = testing::run(&PdfWatermarkTool, vec![file], &[("watermark", "DRAFT"), ("pages", "1")]).unwrap().files.remove(0);
+            let texts = testing::page_texts(&out);
+            assert!(texts[0].contains("Page 1") && texts[0].contains("DRAFT"), "{texts:?}");
+            assert_eq!(texts[1], "Page 2");
+        }
     }
 }

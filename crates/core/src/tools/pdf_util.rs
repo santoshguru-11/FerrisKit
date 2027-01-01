@@ -112,11 +112,17 @@ pub fn inherited<'a>(doc: &'a Document, page: ObjectId, key: &[u8]) -> Option<&'
     None
 }
 
+/// Page attributes that may be set once on the page tree instead of on every page.
+pub const INHERITABLE: [&[u8]; 4] = [b"Resources", b"MediaBox", b"CropBox", b"Rotate"];
+
 /// Copies attributes inherited from the page tree onto each page, so pages can be moved freely.
 pub fn localise_pages(doc: &mut Document) -> Result<Vec<ObjectId>, ToolError> {
     let pages: Vec<ObjectId> = doc.page_iter().collect();
     for &page in &pages {
-        for key in [&b"Resources"[..], b"MediaBox", b"CropBox", b"Rotate"] {
+        for key in INHERITABLE {
+            if lookup(doc, doc.get_dictionary(page).map_err(failed)?, key).is_some() {
+                continue;
+            }
             if let Some(value) = inherited(doc, page, key).cloned() {
                 page_dict(doc, page)?.set(key, value);
             }
