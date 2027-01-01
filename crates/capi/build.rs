@@ -1,0 +1,8 @@
+// Lets a program find the library next to itself, not only at the path it was built at.
+fn main() {
+    match std::env::var("CARGO_CFG_TARGET_OS").as_deref() {
+        Ok("macos") => println!("cargo:rustc-cdylib-link-arg=-Wl,-install_name,@rpath/libferriskit_c.dylib"),
+        Ok("linux") => println!("cargo:rustc-cdylib-link-arg=-Wl,-soname,libferriskit_c.so"),
+        _ => {}
+    }
+}

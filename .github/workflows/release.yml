@@ -210,3 +210,74 @@ jobs:
       - name: Publish the go/${{ github.ref_name }} tag
         if: startsWith(github.ref, 'refs/tags/v') && matrix.os == 'ubuntu-latest'
         run: sh tag.sh "go/$GITHUB_REF_NAME" && git push origin "refs/tags/go/$GITHUB_REF_NAME"
+
+  cpp-library:
+    name: Build C++ library (${{ matrix.folder }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, folder: linux-x86_64, target: x86_64-unknown-linux-gnu }
+          - { os: ubuntu-24.04-arm, folder: linux-arm64, target: aarch64-unknown-linux-gnu }
+          - { os: macos-latest, folder: macos }
+          - { os: windows-latest, folder: windows-x86_64 }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - run: mkdir -p "libs/${{ matrix.folder }}"
+      - name: Build for Linux, also for older systems
+        if: runner.os == 'Linux'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/zig"
+          "$RUNNER_TEMP/zig/bin/pip" install cargo-zigbuild ziglang
+          export PATH="$RUNNER_TEMP/zig/bin:$PATH"
+          rustup target add ${{ matrix.target }}
+          cargo zigbuild --profile web --target ${{ matrix.target }}.2.17 -p ferriskit-capi
+          cp target/${{ matrix.target }}/web/libferriskit_c.so libs/${{ matrix.folder }}/
+      - name: Build for both kinds of Mac
+        if: runner.os == 'macOS'
+        run: |
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          cargo build --profile web --target aarch64-apple-darwin --target x86_64-apple-darwin -p ferriskit-capi
+          lipo -create target/*-apple-darwin/web/libferriskit_c.dylib -output libs/macos/libferriskit_c.dylib
+          codesign --force --sign - libs/macos/libferriskit_c.dylib
+      - name: Build for Windows
+        if: runner.os == 'Windows'
+        run: |
+          cargo build --profile web -p ferriskit-capi
+          cp target/web/ferriskit_c.dll target/web/ferriskit_c.dll.lib libs/windows-x86_64/
+      - name: Test it from a CMake project
+        run: |
+          sh cpp/package.sh libs test.tar.gz
+          cmake -S cpp/test -B build-test -DARCHIVE="$(pwd -W 2>/dev/null || pwd)/test.tar.gz"
+          cmake --build build-test --config Release
+          ctest --test-dir build-test -C Release --output-on-failure
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cpp-${{ matrix.folder }}
+          path: libs
+
+  cpp-package:
+    name: Pack C++ package
+    needs: cpp-library
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: cpp-*
+          path: libs
+          merge-multiple: true
+      - run: sh cpp/package.sh libs ferriskit-cpp.tar.gz && tar -tzf ferriskit-cpp.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ferriskit-cpp
+          path: ferriskit-cpp.tar.gz
+      - name: Attach it to the GitHub release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ferriskit-cpp.tar.gz
