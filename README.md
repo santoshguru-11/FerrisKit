@@ -47,6 +47,18 @@ const merged = run("pdf-merge", { files: ["a.pdf", "b.pdf"] }).files[0].bytes;
 
 See [npm/README.md](npm/README.md) for more.
 
+## Go
+
+```bash
+go get github.com/santoshguru-11/FerrisKit/go@latest
+```
+
+```go
+yaml, err := ferriskit.Run("json-to-yaml", ferriskit.Input{Text: `{"a": 1}`})
+```
+
+See [go/README.md](go/README.md) for more.
+
 ## For AI agents
 
 `fk mcp` is an MCP server, so agents such as Claude Code can run every tool on your computer, with no uploads. It needs [uv](https://docs.astral.sh/uv/):
