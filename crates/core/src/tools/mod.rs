@@ -8,16 +8,21 @@ pub mod dev_data_ext;
 pub mod developer;
 pub mod files;
 pub mod images;
+pub mod images_edit;
 pub mod images_ext;
 pub mod pdf;
+pub mod pdf_content;
 pub mod pdf_ext;
+pub mod pdf_forms;
+pub mod pdf_pages;
+pub mod pdf_util;
 pub mod security_ext;
 pub mod social;
 pub mod text;
 
 use crate::tool::Tool;
 
-/// Registers all 74 pure-Rust FerrisKit tools across all 12 categories in display order.
+/// Registers all 102 pure-Rust FerrisKit tools across all 12 categories in display order.
 pub fn builtin_tools() -> Vec<Box<dyn Tool>> {
     vec![
         // 1. Data & Spreadsheets (9)
@@ -62,7 +67,7 @@ pub fn builtin_tools() -> Vec<Box<dyn Tool>> {
         Box::new(crypto::PasswordGenTool),
         Box::new(crypto::AesEncryptTool),
         Box::new(crypto::PiiRedactTool),
-        // 5. Images (8)
+        // 5. Images (20)
         Box::new(images::ImageConvertTool),
         Box::new(images::ImageTransformTool),
         Box::new(images::ImageFilterTool),
@@ -71,7 +76,19 @@ pub fn builtin_tools() -> Vec<Box<dyn Tool>> {
         Box::new(images_ext::FaviconPackTool),
         Box::new(images_ext::ExifStripTool),
         Box::new(images::SvgPlaceholderTool),
-        // 6. PDF & Documents (7)
+        Box::new(images_edit::ImageCompressTool),
+        Box::new(images_edit::ImageTextTool),
+        Box::new(images_edit::ImageWatermarkTool),
+        Box::new(images_edit::ImageFrameTool),
+        Box::new(images_edit::ImageCombineTool),
+        Box::new(images_edit::SpriteSheetTool),
+        Box::new(images_edit::ImageSplitTool),
+        Box::new(images_edit::ImageRedactTool),
+        Box::new(images_edit::ImagePaletteTool),
+        Box::new(images_edit::ImageCompareTool),
+        Box::new(images_edit::GifMakerTool),
+        Box::new(images_edit::GifFramesTool),
+        // 6. PDF & Documents (23)
         Box::new(pdf::PdfMergeTool),
         Box::new(pdf::PdfSplitTool),
         Box::new(pdf::PdfInfoTool),
@@ -79,6 +96,22 @@ pub fn builtin_tools() -> Vec<Box<dyn Tool>> {
         Box::new(pdf::PdfReorderTool),
         Box::new(pdf_ext::ImagesToPdfTool),
         Box::new(pdf_ext::PdfWatermarkTool),
+        Box::new(pdf_content::PdfCompressTool),
+        Box::new(pdf_content::PdfProtectTool),
+        Box::new(pdf_content::PdfUnlockTool),
+        Box::new(pdf_pages::PdfHeaderFooterTool),
+        Box::new(pdf_pages::PdfCropTool),
+        Box::new(pdf_pages::PdfResizeTool),
+        Box::new(pdf_pages::PdfInsertBlankTool),
+        Box::new(pdf_pages::PdfInterleaveTool),
+        Box::new(pdf_pages::PdfNupTool),
+        Box::new(pdf_content::PdfTextTool),
+        Box::new(pdf_content::PdfImagesTool),
+        Box::new(pdf_content::PdfAttachmentsTool),
+        Box::new(pdf_content::PdfMetadataTool),
+        Box::new(pdf_forms::PdfFillTool),
+        Box::new(pdf_forms::PdfFlattenTool),
+        Box::new(pdf_pages::TextToPdfTool),
         // 7. Design & Color (4)
         Box::new(design::ColorConvertTool),
         Box::new(design::WcagContrastTool),
@@ -115,9 +148,9 @@ mod tests {
     use std::collections::BTreeSet;
 
     #[test]
-    fn registry_registers_all_74_tools_across_12_categories_with_unique_ids() {
+    fn registry_registers_all_102_tools_across_12_categories_with_unique_ids() {
         let reg = ToolRegistry::new();
-        assert_eq!(reg.all().len(), 74);
+        assert_eq!(reg.all().len(), 102);
         let mut ids = BTreeSet::new();
         for t in reg.all() {
             let m = t.metadata();

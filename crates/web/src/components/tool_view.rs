@@ -29,7 +29,7 @@ pub fn ToolWorkspace(tool_id: String, state: AppState) -> impl IntoView {
 
 #[component]
 fn DataConvertWorkspace(state: AppState) -> impl IntoView {
-    let sample = "{\n  \"name\": \"ferriskit\",\n  \"binary\": \"fk\",\n  \"targets\": [\"wasm32\", \"tauri-v2\", \"cli\"],\n  \"offline\": true,\n  \"metrics\": {\n    \"zero_backend\": true,\n    \"tools\": 74\n  }\n}";
+    let sample = "{\n  \"name\": \"ferriskit\",\n  \"binary\": \"fk\",\n  \"targets\": [\"wasm32\", \"tauri-v2\", \"cli\"],\n  \"offline\": true,\n  \"metrics\": {\n    \"zero_backend\": true,\n    \"tools\": 102\n  }\n}";
     let input = RwSignal::new(state.take_pending_text().unwrap_or_else(|| sample.to_string()));
     let from_fmt = RwSignal::new("auto".to_string());
     let to_fmt = RwSignal::new("yaml".to_string());

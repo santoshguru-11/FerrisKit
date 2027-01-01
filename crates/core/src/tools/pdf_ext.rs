@@ -27,7 +27,7 @@ impl Tool for ImagesToPdfTool {
     fn schema(&self) -> ToolSchema {
         ToolSchema {
             inputs: vec![
-                FieldSpec::new("files", "Image Files", "Select one or more PNG, JPEG, or WebP images", FieldKind::FileList { accept: vec!["image/png".into(), "image/jpeg".into(), "image/webp".into()] }, true, None),
+                FieldSpec::new("files", "Image Files", "Select one or more PNG, JPEG, WebP, GIF, BMP, or TIFF images", FieldKind::FileList { accept: crate::tools::images::image_accept() }, true, None),
                 FieldSpec::new("page_size", "Page Size", "fit (exact image dimensions), a4, or letter", FieldKind::Select { options: vec!["a4".into(), "letter".into(), "fit".into()] }, false, Some("a4")),
                 FieldSpec::new("margin", "Margin (pt)", "Page margin in PDF points (for a4/letter, default 24)", FieldKind::Number, false, Some("24")),
                 FieldSpec::new("quality", "JPEG Quality (1-100)", "Image compression quality inside PDF", FieldKind::Number, false, Some("85")),
@@ -174,8 +174,7 @@ impl Tool for PdfWatermarkTool {
         let gray = input.param_f64("gray", 0.78)?.clamp(0.0, 0.95);
         let pages_spec = input.param("pages").unwrap_or("all");
 
-        let mut doc = Document::load_mem(&file.bytes)
-            .map_err(|e| ToolError::ProcessingError(format!("failed parsing PDF: {e}")))?;
+        let mut doc = crate::tools::pdf_util::load(file)?;
         let page_map = doc.get_pages();
         let total = page_map.len() as u32;
         if total == 0 {

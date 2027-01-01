@@ -38,8 +38,7 @@ impl Tool for PdfMergeTool {
             if file.bytes.is_empty() {
                 return Err(ToolError::InvalidInput(format!("PDF file `{}` is empty", file.name)));
             }
-            let doc = Document::load_mem(&file.bytes)
-                .map_err(|e| ToolError::ProcessingError(format!("failed to parse PDF `{}`: {e}", file.name)))?;
+            let doc = crate::tools::pdf_util::load(file)?;
             documents.push(doc);
         }
         let merged_bytes = merge_pdf_documents(documents)?;
@@ -88,7 +87,7 @@ impl Tool for PdfSplitTool {
         if file.bytes.is_empty() {
             return Err(ToolError::InvalidInput("input PDF file is empty".into()));
         }
-        let doc = Document::load_mem(&file.bytes).map_err(|e| ToolError::ProcessingError(format!("failed to parse PDF: {e}")))?;
+        let doc = crate::tools::pdf_util::load(file)?;
         let total_pages = doc.get_pages().len() as u32;
         if total_pages == 0 {
             return Err(ToolError::ProcessingError("input PDF contains 0 pages".into()));
@@ -212,7 +211,7 @@ impl Tool for PdfRotateTool {
         if !matches!(angle, 90 | 180 | 270) {
             return Err(ToolError::InvalidInput("angle must be 90, 180, or 270".into()));
         }
-        let mut doc = Document::load_mem(&file.bytes).map_err(|e| ToolError::ProcessingError(format!("failed to parse PDF: {e}")))?;
+        let mut doc = crate::tools::pdf_util::load(file)?;
         let page_map = doc.get_pages();
         let total = page_map.len() as u32;
         if total == 0 {
@@ -265,7 +264,7 @@ impl Tool for PdfReorderTool {
 
     fn execute(&self, input: ToolInput) -> Result<ToolOutput, ToolError> {
         let file = input.files.first().ok_or_else(|| ToolError::InvalidInput("provide a PDF file to reorder".into()))?;
-        let doc = Document::load_mem(&file.bytes).map_err(|e| ToolError::ProcessingError(format!("failed to parse PDF: {e}")))?;
+        let doc = crate::tools::pdf_util::load(file)?;
         let total = doc.get_pages().len() as u32;
         if total == 0 {
             return Err(ToolError::ProcessingError("PDF contains 0 pages".into()));
@@ -335,11 +334,11 @@ pub fn merge_pdf_documents(documents: Vec<Document>) -> Result<Vec<u8>, ToolErro
     let mut pages_object: Option<(ObjectId, Object)> = None;
 
     for (object_id, object) in documents_objects.iter() {
-        match object.type_name().unwrap_or("") {
-            "Catalog" => {
+        match object.type_name().unwrap_or(b"") {
+            b"Catalog" => {
                 catalog_object = Some((catalog_object.map(|(id, _)| id).unwrap_or(*object_id), object.clone()));
             }
-            "Pages" => {
+            b"Pages" => {
                 if let Ok(dictionary) = object.as_dict() {
                     let mut dictionary = dictionary.clone();
                     if let Some((_, ref existing)) = pages_object {
@@ -350,7 +349,7 @@ pub fn merge_pdf_documents(documents: Vec<Document>) -> Result<Vec<u8>, ToolErro
                     pages_object = Some((pages_object.map(|(id, _)| id).unwrap_or(*object_id), Object::Dictionary(dictionary)));
                 }
             }
-            "Page" | "Outlines" | "Outline" => {}
+            b"Page" | b"Outlines" | b"Outline" => {}
             _ => {
                 document.objects.insert(*object_id, object.clone());
             }
