@@ -1,4 +1,5 @@
 use crate::tool::{Tool, ToolAlias, ToolCategory, ToolError, ToolInput, ToolMetadata, ToolOutput};
+#[cfg(feature = "tools")]
 use crate::tools;
 
 /// Central auto-registration registry shared across Web (WASM), Desktop (Tauri v2), and CLI (`fk`).
@@ -6,6 +7,7 @@ pub struct ToolRegistry {
     tools: Vec<Box<dyn Tool>>,
 }
 
+#[cfg(feature = "tools")]
 impl Default for ToolRegistry {
     fn default() -> Self {
         Self::new()
@@ -13,7 +15,13 @@ impl Default for ToolRegistry {
 }
 
 impl ToolRegistry {
+    /// Creates a registry from a given list of tools.
+    pub fn with_tools(tools: Vec<Box<dyn Tool>>) -> Self {
+        Self { tools }
+    }
+
     /// Creates a registry pre-populated with all built-in FerrisKit tools.
+    #[cfg(feature = "tools")]
     pub fn new() -> Self {
         Self {
             tools: tools::builtin_tools(),

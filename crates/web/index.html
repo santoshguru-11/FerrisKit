@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
+  <!-- Keeps relative addresses working on the not-found page, which can open at any depth. -->
+  <base data-trunk-public-url />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#EA580C" />
   <title>FerrisKit — Local-First Rust Developer &amp; Media Suite</title>
@@ -13,9 +15,20 @@
   <link data-trunk rel="copy-file" href="static/icon-512.png" />
   <link data-trunk rel="css" href="style/output.css" />
   <link data-trunk rel="rust" data-wasm-opt="0" data-cargo-profile-release="web" />
+  <!-- The tools: a separate file that static/worker.js runs in the background. -->
+  <link data-trunk rel="rust" href="../engine/Cargo.toml" data-type="worker" data-bindgen-target="no-modules" data-wasm-opt="0" data-cargo-profile-release="web" />
+  <link data-trunk rel="copy-file" href="static/worker.js" />
 </head>
 <body class="bg-[#F7F6F2] text-[#1A1917] dark:bg-[#141311] dark:text-[#F5F3EE] antialiased selection:bg-orange-500/20">
+  <div id="loading" role="status" style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;font-family:system-ui,sans-serif">
+    <svg width="56" height="56" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="6" fill="#1A1917"/><rect x="4" y="4" width="11" height="11" rx="2" fill="#EA580C"/><rect x="17" y="4" width="11" height="11" rx="2" fill="#10B981"/><rect x="4" y="17" width="11" height="11" rx="2" fill="#06B6D4"/><rect x="17" y="17" width="11" height="11" rx="2" fill="#F59E0B"/></svg>
+    <strong style="font-size:20px">FerrisKit</strong>
+    <span id="loading-text" style="font-size:14px">Loading...</span>
+  </div>
   <script>
+    window.addEventListener("TrunkApplicationStartupFailed", () => {
+      document.getElementById("loading-text").textContent = "FerrisKit could not load. Check your connection and refresh the page.";
+    });
     if (!window.__TAURI_INTERNALS__ && "serviceWorker" in navigator) {
       window.addEventListener("load", () => {
         navigator.serviceWorker.register("./sw.js").catch(() => {});

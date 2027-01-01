@@ -1,6 +1,7 @@
+use crate::catalog::registry;
 use crate::components::sidebar::category_badge_classes;
 use crate::state::AppState;
-use ferriskit_core::{ToolCategory, ToolRegistry};
+use ferriskit_core::{ToolCategory};
 use leptos::prelude::*;
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::JsCast;
@@ -23,7 +24,7 @@ pub fn CommandPalette(state: AppState) -> impl IntoView {
 
     let matches = Memo::new(move |_| {
         let q = query.get();
-        let reg = ToolRegistry::new();
+        let reg = registry();
         reg.search(&q)
             .into_iter()
             .map(|t| {
@@ -192,7 +193,7 @@ pub fn CommandPalette(state: AppState) -> impl IntoView {
                         </div>
                         <span class="flex items-center gap-1.5">
                             <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-                            <span>{format!("{} pure-Rust tools · 12 categories · runs locally", ToolRegistry::new().all().len())}</span>
+                            <span>{format!("{} pure-Rust tools · 12 categories · runs locally", registry().all().len())}</span>
                         </span>
                     </div>
                 </div>

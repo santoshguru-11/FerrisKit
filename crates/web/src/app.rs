@@ -1,11 +1,11 @@
+use crate::catalog::registry;
 use crate::components::command_palette::CommandPalette;
 use crate::components::dashboard::{DashboardView, ToolCollectionView};
 use crate::components::settings::SettingsView;
 use crate::components::sidebar::{category_badge_classes, Sidebar};
 use crate::components::tool_view::ToolWorkspace;
-use crate::runtime::read_web_file;
+use crate::runtime::read_web_files;
 use crate::state::{AppRoute, AppState};
-use ferriskit_core::ToolRegistry;
 use leptos::prelude::*;
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::JsCast;
@@ -14,7 +14,7 @@ use web_sys::{ClipboardEvent, DragEvent};
 #[component]
 pub fn App() -> impl IntoView {
     let state = AppState::new();
-    let all_tools = ToolRegistry::new().metadata_list();
+    let all_tools = registry().metadata_list();
     let header_tools = all_tools.clone();
 
     // Global Ctrl+V / Cmd+V paste-to-route on the Dashboard when not typing in an input/textarea.
@@ -44,14 +44,12 @@ pub fn App() -> impl IntoView {
                             }
                         }
                         wasm_bindgen_futures::spawn_local(async move {
-                            let mut loaded = Vec::new();
-                            for f in picked {
-                                if let Ok(p) = read_web_file(f).await {
-                                    loaded.push(p);
-                                }
-                            }
+                            let (loaded, problem) = read_web_files(picked).await;
                             if !loaded.is_empty() {
                                 state.route_dropped_files(loaded);
+                            }
+                            if let Some(problem) = problem {
+                                state.set_status(problem, false);
                             }
                         });
                         return;
@@ -90,14 +88,12 @@ pub fn App() -> impl IntoView {
                         }
                     }
                     wasm_bindgen_futures::spawn_local(async move {
-                        let mut loaded = Vec::new();
-                        for f in picked {
-                            if let Ok(p) = read_web_file(f).await {
-                                loaded.push(p);
-                            }
-                        }
+                        let (loaded, problem) = read_web_files(picked).await;
                         if !loaded.is_empty() {
                             state.route_dropped_files(loaded);
+                        }
+                        if let Some(problem) = problem {
+                            state.set_status(problem, false);
                         }
                     });
                 }

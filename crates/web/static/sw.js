@@ -21,6 +21,18 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+// The same file from any build: `app-1a2b3c4d5e6f7a8b.js` and `worker.js?v=123` change name with every build.
+const family = (url) => new URL(url).pathname.replace(/-[0-9a-f]{16}(?=[._])/, "");
+
+// Keeps only the newest build of each file, so old ones do not pile up on the device.
+async function store(request, response) {
+  const cache = await caches.open(CACHE_NAME);
+  for (const old of await cache.keys()) {
+    if (old.url !== request.url && family(old.url) === family(request.url)) await cache.delete(old);
+  }
+  await cache.put(request, response);
+}
+
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
   const url = new URL(event.request.url);
@@ -42,14 +54,14 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Cache-first for hashed WASM, JS, CSS, and icon assets.
+  // Cache-first for hashed or versioned WASM, JS, CSS, and icon assets.
   event.respondWith(
     caches.match(event.request).then((cached) => {
       if (cached) return cached;
       return fetch(event.request).then((resp) => {
         if (resp.ok) {
           const copy = resp.clone();
-          caches.open(CACHE_NAME).then((c) => c.put(event.request, copy));
+          event.waitUntil(store(event.request, copy));
         }
         return resp;
       });

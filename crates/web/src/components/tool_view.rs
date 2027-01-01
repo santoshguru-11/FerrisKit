@@ -1,6 +1,6 @@
 use crate::components::generic_tool::GenericToolWorkspace;
 use crate::runtime::{
-    copy_to_clipboard, download_file, execute_tool_smart, execute_tool_wasm, read_web_file,
+    copy_to_clipboard, download_file, execute_tool_smart, is_loading, live_tool, read_web_file, read_web_files,
 };
 use crate::state::AppState;
 use ferriskit_core::{ToolInput, ToolOutput};
@@ -29,7 +29,7 @@ pub fn ToolWorkspace(tool_id: String, state: AppState) -> impl IntoView {
 
 #[component]
 fn DataConvertWorkspace(state: AppState) -> impl IntoView {
-    let sample = "{\n  \"name\": \"ferriskit\",\n  \"binary\": \"fk\",\n  \"targets\": [\"wasm32\", \"tauri-v2\", \"cli\"],\n  \"offline\": true,\n  \"metrics\": {\n    \"zero_backend\": true,\n    \"tools\": 197\n  }\n}";
+    let sample = "{\n  \"name\": \"ferriskit\",\n  \"binary\": \"fk\",\n  \"targets\": [\"wasm32\", \"tauri-v2\", \"cli\"],\n  \"offline\": true,\n  \"metrics\": {\n    \"zero_backend\": true,\n    \"tools\": 254\n  }\n}";
     let input = RwSignal::new(state.take_pending_text().unwrap_or_else(|| sample.to_string()));
     let from_fmt = RwSignal::new("auto".to_string());
     let to_fmt = RwSignal::new("yaml".to_string());
@@ -37,17 +37,18 @@ fn DataConvertWorkspace(state: AppState) -> impl IntoView {
     let minify = RwSignal::new(false);
     let sort_keys = RwSignal::new(false);
 
-    let result = Memo::new(move |_| {
+    let result = live_tool("data-convert", move || {
         let req = ToolInput::from_text(input.get())
             .with_param("from", from_fmt.get())
             .with_param("to", to_fmt.get())
             .with_param("indent", indent.get())
             .with_param("minify", minify.get().to_string())
             .with_param("sort_keys", sort_keys.get().to_string());
-        execute_tool_wasm("data-convert", req)
+        req
     });
 
     Effect::new(move |_| match result.get() {
+        Ok(out) if is_loading(&out) => {}
         Ok(out) => {
             let in_fmt = out.metadata.get("input_format").cloned().unwrap_or_default();
             let bytes = out.metadata.get("input_bytes").cloned().unwrap_or_default();
@@ -277,17 +278,15 @@ fn Base64Workspace(state: AppState) -> impl IntoView {
     let url_safe = RwSignal::new(false);
     let no_pad = RwSignal::new(false);
 
-    let result = Memo::new(move |_| {
-        execute_tool_wasm(
-            "base64",
-            ToolInput::from_text(input.get())
+    let result = live_tool("base64", move || {
+        ToolInput::from_text(input.get())
                 .with_param("mode", mode.get())
                 .with_param("url_safe", url_safe.get().to_string())
-                .with_param("no_pad", no_pad.get().to_string()),
-        )
+                .with_param("no_pad", no_pad.get().to_string())
     });
 
     Effect::new(move |_| match result.get() {
+        Ok(out) if is_loading(&out) => {}
         Ok(out) => {
             let len = out.text.as_deref().map(str::len).unwrap_or(0);
             state.set_status(format!("Base64 {}d · {} chars", mode.get(), len), true);
@@ -379,14 +378,12 @@ fn UrlEncodeWorkspace(state: AppState) -> impl IntoView {
     );
     let mode = RwSignal::new("encode".to_string());
 
-    let result = Memo::new(move |_| {
-        execute_tool_wasm(
-            "url-encode",
-            ToolInput::from_text(input.get()).with_param("mode", mode.get()),
-        )
+    let result = live_tool("url-encode", move || {
+        ToolInput::from_text(input.get()).with_param("mode", mode.get())
     });
 
     Effect::new(move |_| match result.get() {
+        Ok(out) if is_loading(&out) => {}
         Ok(out) => {
             let len = out.text.as_deref().map(str::len).unwrap_or(0);
             state.set_status(format!("URL {}d · {} chars", mode.get(), len), true);
@@ -450,12 +447,12 @@ fn MarkdownWorkspace(state: AppState) -> impl IntoView {
     let sample = "# FerrisKit (`fk`)\n\nA **local-first**, offline-capable developer suite built in pure Rust.\n\n## Features\n- [x] Shared `ferriskit-core` across WASM, Tauri v2, and CLI\n- [x] Live GitHub-flavored Markdown via `pulldown-cmark`\n- [x] Zero uploads or backend servers\n\n| Target | Engine |\n| :--- | :--- |\n| Web | Leptos CSR + WASM |\n| Desktop | Tauri v2 Native |\n| CLI | Clap v4 (`fk`) |\n\n> Press `Cmd+K` or `Ctrl+K` anywhere to jump between tools.";
     let input = RwSignal::new(state.take_pending_text().unwrap_or_else(|| sample.to_string()));
 
-    let result = Memo::new(move |_| {
-        execute_tool_wasm("markdown-preview", ToolInput::from_text(input.get()))
+    let result = live_tool("markdown-preview", move || {
+        ToolInput::from_text(input.get())
     });
 
     Effect::new(move |_| {
-        if let Ok(out) = result.get() {
+        if let Some(out) = result.get().ok().filter(|o| !is_loading(o)) {
             let words = out.metadata.get("words").cloned().unwrap_or_default();
             let lines = out.metadata.get("lines").cloned().unwrap_or_default();
             state.set_status(format!("Markdown rendered · {words} words · {lines} lines"), true);
@@ -522,17 +519,14 @@ fn TextDiffWorkspace(state: AppState) -> impl IntoView {
     );
     let ignore_ws = RwSignal::new(false);
 
-    let result = Memo::new(move |_| {
-        execute_tool_wasm(
-            "text-diff",
-            ToolInput::from_text(left.get())
+    let result = live_tool("text-diff", move || {
+        ToolInput::from_text(left.get())
                 .with_secondary_text(right.get())
-                .with_param("ignore_whitespace", ignore_ws.get().to_string()),
-        )
+                .with_param("ignore_whitespace", ignore_ws.get().to_string())
     });
 
     Effect::new(move |_| {
-        if let Ok(out) = result.get() {
+        if let Some(out) = result.get().ok().filter(|o| !is_loading(o)) {
             let add = out.metadata.get("added").cloned().unwrap_or_default();
             let del = out.metadata.get("removed").cloned().unwrap_or_default();
             state.set_status(format!("Diff computed · +{add} added, -{del} removed"), true);
@@ -643,7 +637,7 @@ fn HashWorkspace(state: AppState) -> impl IntoView {
     let uppercase = RwSignal::new(false);
     let verify = RwSignal::new(String::new());
 
-    let result = Memo::new(move |_| {
+    let result = live_tool("hash", move || {
         let mut req = ToolInput::from_text(input.get())
             .with_param("algorithm", "all")
             .with_param("encoding", encoding.get())
@@ -652,11 +646,11 @@ fn HashWorkspace(state: AppState) -> impl IntoView {
         if let Some(f) = file_payload.get() {
             req.files.push(f);
         }
-        execute_tool_wasm("hash", req)
+        req
     });
 
     Effect::new(move |_| {
-        if let Ok(out) = result.get() {
+        if let Some(out) = result.get().ok().filter(|o| !is_loading(o)) {
             let bytes = out.metadata.get("bytes").cloned().unwrap_or_default();
             state.set_status(format!("{bytes} bytes hashed locally with sha2"), true);
         }
@@ -796,19 +790,17 @@ fn UuidWorkspace(state: AppState) -> impl IntoView {
     let hyphens = RwSignal::new(true);
     let nonce = RwSignal::new(0u32);
 
-    let result = Memo::new(move |_| {
+    let result = live_tool("uuid", move || {
         let _ = nonce.get();
-        execute_tool_wasm(
-            "uuid",
-            ToolInput::default()
+        ToolInput::default()
                 .with_param("version", version.get())
                 .with_param("count", count.get())
                 .with_param("uppercase", uppercase.get().to_string())
-                .with_param("hyphens", hyphens.get().to_string()),
-        )
+                .with_param("hyphens", hyphens.get().to_string())
     });
 
     Effect::new(move |_| match result.get() {
+        Ok(out) if is_loading(&out) => {}
         Ok(o) => {
             let c = o.metadata.get("count").cloned().unwrap_or_default();
             state.set_status(format!("Generated {c} {} identifiers", if version.get() == "nanoid" { "NanoID".into() } else { format!("UUID {}", version.get()) }), true);
@@ -909,11 +901,12 @@ fn JwtWorkspace(state: AppState) -> impl IntoView {
     let sample = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmZXJyaXNfNDIiLCJuYW1lIjoiRmVycmlzS2l0IERldiIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTczNTY4OTYwMCwiZXhwIjoxODkzNDU2MDAwfQ.offline_signature_placeholder";
     let input = RwSignal::new(state.take_pending_text().unwrap_or_else(|| sample.to_string()));
 
-    let result = Memo::new(move |_| {
-        execute_tool_wasm("jwt-decode", ToolInput::from_text(input.get()))
+    let result = live_tool("jwt-decode", move || {
+        ToolInput::from_text(input.get())
     });
 
     Effect::new(move |_| match result.get() {
+        Ok(out) if is_loading(&out) => {}
         Ok(o) => {
             let alg = o.metadata.get("algorithm").cloned().unwrap_or_else(|| "unknown".into());
             state.set_status(format!("Decoded JWT locally · alg={alg}"), true);
@@ -1152,14 +1145,15 @@ fn PdfMergeWorkspace(state: AppState) -> impl IntoView {
                         picked.push(f);
                     }
                 }
+                // Merging waits for every file: a click while some were still loading would leave those out.
+                busy.set(true);
                 wasm_bindgen_futures::spawn_local(async move {
-                    for f in picked {
-                        if let Ok(payload) = read_web_file(f).await {
-                            files.update(|v| v.push(payload));
-                        }
-                    }
+                    let (loaded, problem) = read_web_files(picked).await;
+                    files.update(|v| v.extend(loaded));
+                    busy.set(false);
                     let n = files.with_untracked(Vec::len);
-                    state.set_status(format!("{n} PDF file(s) queued for merge"), true);
+                    let ok = problem.is_none();
+                    state.set_status(problem.unwrap_or_else(|| format!("{n} PDF file(s) queued for merge")), ok);
                 });
             }
         }
@@ -1202,7 +1196,7 @@ fn PdfMergeWorkspace(state: AppState) -> impl IntoView {
                         disabled=move || files.with(Vec::len) < 2 || busy.get()
                         on:click=run_merge
                     >
-                        {move || if busy.get() { "Merging..." } else { "Merge PDFs" }}
+                        {move || if busy.get() { "Working..." } else { "Merge PDFs" }}
                     </button>
                 </div>
             </div>
