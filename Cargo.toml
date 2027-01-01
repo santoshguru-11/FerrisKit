@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/core",
     "crates/engine",
+    "crates/wasi",
     "crates/web",
     "crates/cli",
     "src-tauri",

@@ -11,3 +11,8 @@ __pycache__
 /npm/engine
 /npm/LICENSE
 /npm/THIRD_PARTY_NOTICES.md
+
+# Made by `go generate`, and only part of the `go/v...` tags
+/go/engine.wasm.gz
+/go/LICENSE
+/go/THIRD_PARTY_NOTICES.md

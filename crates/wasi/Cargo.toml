@@ -1,0 +1,11 @@
+[package]
+name = "ferriskit-wasi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "All FerrisKit tools as a WASI program for the Go package"
+publish = false
+
+[dependencies]
+ferriskit-core.workspace = true
+serde_json.workspace = true

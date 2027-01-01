@@ -1824,6 +1824,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferriskit-wasi"
+version = "0.5.1"
+dependencies = [
+ "ferriskit",
+ "serde_json",
+]
+
+[[package]]
 name = "ferriskit-web"
 version = "0.5.1"
 dependencies = [

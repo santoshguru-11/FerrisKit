@@ -184,6 +184,33 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v') && vars.PUBLISH_NPM == 'true'
         run: npm publish
 
+  # Go gets packages straight from git tags. The built tools are too big for main, so they go in a commit that only
+  # the `go/v...` tag points to.
+  go-package:
+    name: Build Go package (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+        working-directory: go
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+      - run: rustup target add wasm32-wasip1
+      - run: sh build.sh
+      - run: go vet ./... && go test ./...
+      - name: Publish the go/${{ github.ref_name }} tag
+        if: startsWith(github.ref, 'refs/tags/v') && matrix.os == 'ubuntu-latest'
+        run: sh tag.sh "go/$GITHUB_REF_NAME" && git push origin "refs/tags/go/$GITHUB_REF_NAME"
+
   tauri-desktop:
     name: Build Tauri v2 Desktop (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
