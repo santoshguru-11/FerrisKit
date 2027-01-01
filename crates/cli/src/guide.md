@@ -12,11 +12,11 @@ It needs uv (https://docs.astral.sh/uv/).
 
 Claude Code:
 
-    claude mcp add ferriskit -- uvx --from ferriskit fk mcp
+    claude mcp add ferriskit -- uvx ferriskit mcp
 
 Any other MCP client:
 
-    {{"mcpServers": {{"ferriskit": {{"command": "uvx", "args": ["--from", "ferriskit", "fk", "mcp"]}}}}}}
+    {{"mcpServers": {{"ferriskit": {{"command": "uvx", "args": ["ferriskit", "mcp"]}}}}}}
 
 It offers three tools:
 
